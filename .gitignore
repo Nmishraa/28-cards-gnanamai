@@ -1,0 +1,17 @@
+node_modules/
+dist/
+dist-server/
+twenty-eight-game/client/dist/
+twenty-eight-game/dist-server/
+twenty-eight-game/data/
+*.tar.gz
+*.apk
+*.aab
+*.jks
+*.keystore
+*.exp
+.env
+.env.*
+.DS_Store
+.vscode/
+scratch/

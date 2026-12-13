@@ -1,0 +1,32 @@
+{
+  "name": "28 Cards-Gnanamai",
+  "short_name": "28 Cards",
+  "description": "Play 28 Card Game Online - Authentic 32-card trick taking game with smart AI bots and multiplayer.",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#062b1a",
+  "theme_color": "#062b1a",
+  "icons": [
+    {
+      "src": "/favicon.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png"
+    },
+    {
+      "src": "/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["games", "card games", "entertainment"]
+}
+

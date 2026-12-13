@@ -1,0 +1,846 @@
+/* ==========================================================================
+   28 CARD GAME - PLAYING CARD COMPONENT STYLES
+   High-legibility, fluid scaling, casino-grade finishes & realistic card physics
+   ========================================================================== */
+
+:root {
+  /* Desktop cards sized for pristine legibility and immersive gameplay */
+  --card-w: clamp(124px, 10vw, 156px);
+  --card-h: calc(var(--card-w) * 1.44);
+  --card-radius: clamp(10px, 1.1vw, 15px);
+  /* Central In-Trick Played Cards - Sized bold and compact for non-overlapping cluster */
+  --trick-card-w: clamp(60px, 5.2vw, 74px);
+  --trick-card-h: calc(var(--trick-card-w) * 1.40);
+}
+
+@media (max-width: 1024px) {
+  :root {
+    --card-w: clamp(98px, 10.5vw, 120px);
+    --card-h: calc(var(--card-w) * 1.42);
+    --trick-card-w: clamp(54px, 5.8vw, 68px);
+    --trick-card-h: calc(var(--trick-card-w) * 1.40);
+  }
+}
+
+/* Height-constrained viewports (laptops, landscape tablets, short browser windows) */
+@media (max-height: 760px) {
+  :root {
+    --card-w: clamp(68px, 11.5vh, 86px);
+    --card-h: calc(var(--card-w) * 1.40);
+    --trick-card-w: clamp(44px, 7vh, 54px);
+    --trick-card-h: calc(var(--trick-card-w) * 1.40);
+  }
+}
+
+@media (max-height: 640px) {
+  :root {
+    --card-w: clamp(60px, 10.5vh, 76px);
+    --card-h: calc(var(--card-w) * 1.40);
+    --trick-card-w: clamp(40px, 6.5vh, 48px);
+    --trick-card-h: calc(var(--trick-card-w) * 1.40);
+  }
+}
+
+@media (max-width: 640px) {
+  :root {
+    --card-w: clamp(72px, 17vw, 86px);
+    --card-h: calc(var(--card-w) * 1.40);
+    --card-radius: 9px;
+    --trick-card-w: clamp(46px, 11vw, 56px);
+    --trick-card-h: calc(var(--trick-card-w) * 1.40);
+  }
+
+  .game-card.mini-card-vert {
+    width: 44px !important;
+    height: 30px !important;
+  }
+
+  .game-card.mini-card-vert .card-back-emblem {
+    font-size: 0.6rem !important;
+    width: 16px !important;
+    height: 16px !important;
+  }
+
+  .west-hand .game-card:first-child,
+  .east-hand .game-card:first-child {
+    margin-top: 0 !important;
+  }
+
+  .west-hand .game-card:not(:first-child),
+  .east-hand .game-card:not(:first-child) {
+    margin-top: -16px !important;
+  }
+}
+
+@media (max-width: 400px) {
+  :root {
+    --card-w: clamp(64px, 16.5vw, 76px);
+    --card-h: calc(var(--card-w) * 1.40);
+    --card-radius: 8px;
+    --trick-card-w: clamp(46px, 11.8vw, 54px);
+    --trick-card-h: calc(var(--trick-card-w) * 1.40);
+  }
+}
+
+/* Base Card Shell - Solid, opaque card physics preventing see-through ghosting */
+.game-card {
+  position: relative;
+  width: var(--card-w);
+  height: var(--card-h);
+  border-radius: var(--card-radius);
+  background: #ffffff !important;
+  box-shadow: -3px 0 10px rgba(0, 0, 0, 0.4), 0 4px 16px rgba(0, 0, 0, 0.35);
+  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.22s ease,
+    border-color 0.2s ease,
+    filter 0.2s ease;
+  cursor: default;
+  overflow: hidden;
+  border: 1.5px solid rgba(0, 0, 0, 0.15);
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  will-change: transform;
+  opacity: 1 !important;
+}
+
+/* Card Dealing Animations - ONLY run when .animate-deal is explicitly present */
+/* Scales smoothly with --anim-speed-scale (Slow / Normal / Fast / Off & reduced motion) */
+.player-hand-interactive .game-card.animate-deal {
+  animation: deal-card-south calc(0.68s * var(--anim-speed-scale, 1)) cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--card-deal-index, 0) * 0.095s * var(--anim-speed-scale, 1));
+}
+
+@keyframes deal-card-south {
+  0% {
+    opacity: 0;
+    transform: translateY(-220px) scale(0.3) rotate(16deg);
+    box-shadow: 0 30px 50px rgba(0, 0, 0, 0.85);
+  }
+
+  70% {
+    opacity: 1;
+    transform: translateY(8px) scale(1.04) rotate(-2deg);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+.player-hand-backs .game-card.animate-deal {
+  animation: deal-card-opponent calc(0.62s * var(--anim-speed-scale, 1)) cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--card-deal-index, 0) * 0.075s * var(--anim-speed-scale, 1));
+}
+
+.north-hand .game-card.animate-deal {
+  animation: deal-card-north calc(0.64s * var(--anim-speed-scale, 1)) cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes deal-card-north {
+  0% {
+    opacity: 0;
+    transform: translateY(180px) scale(0.25) rotate(-14deg);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+}
+
+.west-hand .game-card.animate-deal {
+  animation: deal-card-west calc(0.64s * var(--anim-speed-scale, 1)) cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes deal-card-west {
+  0% {
+    opacity: 0;
+    transform: translateX(160px) scale(0.25) rotate(14deg);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1) rotate(0deg);
+  }
+}
+
+.east-hand .game-card.animate-deal {
+  animation: deal-card-east calc(0.64s * var(--anim-speed-scale, 1)) cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+@keyframes deal-card-east {
+  0% {
+    opacity: 0;
+    transform: translateX(-160px) scale(0.25) rotate(-14deg);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateX(0) scale(1) rotate(0deg);
+  }
+}
+
+@keyframes deal-card-opponent {
+  0% {
+    opacity: 0;
+    transform: scale(0.3) rotate(-18deg);
+  }
+
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+/* Card Discarding Animation from South Hand */
+.game-card.is-discarding {
+  transform: translateY(-90px) scale(0.92) rotate(5deg) !important;
+  opacity: 0 !important;
+  transition: transform 0.22s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.2s ease !important;
+  pointer-events: none !important;
+}
+
+/* Suit Colors */
+.game-card.card-black {
+  color: #0f172a;
+}
+
+.game-card.card-red {
+  color: #dc2626;
+}
+
+/* Playable Interaction & Turn Highlighting - Gold Theme for Team Us */
+.game-card.is-playable {
+  cursor: pointer;
+  border-color: rgba(251, 191, 36, 0.95);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), 0 0 0 2.5px rgba(251, 191, 36, 0.85);
+  transform: translateY(-8px);
+  filter: none !important;
+}
+
+.game-card.is-playable:hover {
+  transform: translateY(-26px) scale(1.06);
+  box-shadow: 0 24px 44px rgba(0, 0, 0, 0.75), 0 0 24px rgba(251, 191, 36, 0.95);
+  z-index: 45 !important;
+}
+
+.game-card.is-playable:active {
+  transform: translateY(-14px) scale(1.02);
+}
+
+/* On mobile / touch screens, keep playable hover & selected card lift cleanly inside reserved headroom so cards NEVER overlap action buttons */
+@media (max-width: 768px) {
+  .game-card.is-playable {
+    transform: translateY(-6px);
+  }
+  .game-card.is-playable:hover {
+    transform: translateY(-14px) scale(1.03);
+    z-index: 45 !important;
+  }
+  .game-card.is-selected {
+    transform: translateY(-16px) scale(1.04) !important;
+  }
+}
+
+/* Selected Card (Tap-to-Select on Mobile & Touch) - Elevated cleanly without top clipping */
+.game-card.is-selected {
+  transform: translateY(-20px) scale(1.05) !important;
+  transform-origin: bottom center !important;
+  border-color: #fbbf24 !important;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.8),
+    0 0 0 3px #fbbf24,
+    0 0 28px rgba(251, 191, 36, 0.9) !important;
+  z-index: 60 !important;
+  filter: none !important;
+  animation: selected-card-glow 1.6s infinite ease-in-out;
+}
+
+@keyframes selected-card-glow {
+
+  0%,
+  100% {
+    box-shadow: 0 20px 38px rgba(0, 0, 0, 0.8), 0 0 0 3px #fbbf24, 0 0 20px rgba(251, 191, 36, 0.75);
+  }
+
+  50% {
+    box-shadow: 0 26px 48px rgba(0, 0, 0, 0.9), 0 0 0 3.5px #fde047, 0 0 34px rgba(253, 224, 71, 0.95);
+  }
+}
+
+/* Non-Playable Cards During Turn - Subtly muted WITHOUT ANY transparency to avoid bleed-through */
+.game-card:not(.is-playable):not(.in-trick):not(.card-back) {
+  opacity: 1 !important;
+  filter: brightness(0.92) contrast(0.96);
+  border-color: rgba(0, 0, 0, 0.16);
+  transform: translateY(0);
+}
+
+/* Invalid / Unplayable Card Tap Shake Feedback */
+.game-card.card-shake {
+  animation: card-invalid-shake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97) both !important;
+  border-color: #ef4444 !important;
+  box-shadow: 0 0 16px rgba(239, 68, 68, 0.75) !important;
+}
+
+@keyframes card-invalid-shake {
+
+  10%,
+  90% {
+    transform: translate3d(-3px, 0, 0);
+  }
+
+  20%,
+  80% {
+    transform: translate3d(5px, 0, 0);
+  }
+
+  30%,
+  50%,
+  70% {
+    transform: translate3d(-6px, 0, 0);
+  }
+
+  40%,
+  60% {
+    transform: translate3d(6px, 0, 0);
+  }
+}
+
+/* Internal Card Grid Layout - Premium Casino Ivory Linen Finish */
+.card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  padding: 6px 7px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: radial-gradient(circle at 50% 28%, #ffffff 0%, #f8fafc 74%, #f1f5f9 100%);
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.07);
+}
+
+/* Corner Labels (Top-Left and Rotated Bottom-Right) */
+.card-corner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1;
+}
+
+.card-corner.top-left {
+  align-self: flex-start;
+}
+
+.card-corner.bottom-right {
+  align-self: flex-end;
+  transform: rotate(180deg);
+}
+
+.card-rank {
+  font-size: clamp(1.35rem, 1.8vw, 2.05rem);
+  font-weight: 900;
+  letter-spacing: -0.5px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.card-suit {
+  font-size: clamp(1.25rem, 1.6vw, 1.85rem);
+  margin-top: 1px;
+}
+
+/* Corner Point Tags - Always visible in fanned hands */
+.corner-point-tag {
+  font-size: clamp(0.68rem, 0.85vw, 0.82rem);
+  font-weight: 900;
+  padding: 2px 5.5px;
+  border-radius: 4px;
+  margin-top: 2px;
+  line-height: 1.1;
+  letter-spacing: -0.2px;
+  display: inline-block;
+  text-align: center;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+}
+
+.corner-point-tag.pts-3 {
+  background: #fbbf24;
+  color: #0f172a;
+}
+
+.corner-point-tag.pts-2 {
+  background: #7dd3fc;
+  color: #0369a1;
+}
+
+.corner-point-tag.pts-1 {
+  background: #fef08a;
+  color: #854d0e;
+}
+
+/* Hide bottom-right corner when card has center point badge to prevent overlapping */
+.game-card.has-points .card-corner.bottom-right {
+  display: none !important;
+}
+
+/* Large Center Motif & Points Badge */
+.card-center {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.center-symbol {
+  font-size: clamp(2.5rem, 3.4vw, 4.2rem);
+  line-height: 1;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+}
+
+/* Point Value Badges (28 Traditional Scoring) */
+.card-point-badge {
+  font-size: clamp(0.78rem, 0.95vw, 0.96rem);
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  padding: 3px 10px;
+  border-radius: 9999px;
+  margin-top: 4px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  white-space: nowrap;
+}
+
+.card-point-badge.points-3 {
+  background: linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%);
+  color: #0f172a;
+  border: 1px solid #d97706;
+}
+
+.card-point-badge.points-2 {
+  background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%);
+  color: #0369a1;
+  border: 1px solid #7dd3fc;
+}
+
+.card-point-badge.points-1 {
+  background: linear-gradient(135deg, #fef08a 0%, #fde047 100%);
+  color: #854d0e;
+  border: 1px solid #eab308;
+}
+
+/* Experienced Player Mode: Hide card point badges across ALL card surfaces for clean, uncluttered classic card faces.
+   Affects visual display only — underlying card point values and scoring logic remain untouched. */
+body[data-experience="experienced"] .card-point-badge,
+body[data-experience="experienced"] .game-card .card-point-badge,
+body[data-experience="experienced"] .game-card.in-trick .card-point-badge,
+body[data-experience="experienced"] .game-card.trump-revealed-thumb .card-point-badge,
+body[data-experience="experienced"] .player-hand-interactive .game-card .card-point-badge,
+body[data-experience="experienced"] .bidding-card-thumb .card-point-badge,
+body[data-experience="experienced"] .trump-select-card-wrapper .card-point-badge,
+body[data-experience="experienced"] .trick-history-card-thumb .card-point-badge {
+  display: none !important;
+}
+
+body[data-experience="experienced"] .game-card.has-points .card-center {
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+}
+
+/* Card Back Design */
+.game-card.card-back {
+  background: #091224;
+  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.65);
+}
+
+.card-back-pattern {
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(circle at 50% 50%, #1e3a8a 15%, #0f172a 85%);
+  border: 1px solid rgba(56, 189, 248, 0.5);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  position: relative;
+  overflow: hidden;
+}
+
+.card-back-pattern::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.03) 0, rgba(255, 255, 255, 0.03) 4px, transparent 4px, transparent 8px);
+}
+
+.card-back-emblem {
+  position: relative;
+  font-size: clamp(0.92rem, 1.2vw, 1.2rem);
+  font-weight: 900;
+  color: #fbbf24;
+  text-shadow: 0 0 8px rgba(251, 191, 36, 0.85);
+  border: 1.5px solid #fbbf24;
+  border-radius: 50%;
+  width: clamp(28px, 3.4vw, 36px);
+  height: clamp(28px, 3.4vw, 36px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.4);
+}
+
+.card-back-label {
+  position: relative;
+  font-size: clamp(0.6rem, 0.75vw, 0.74rem);
+  font-weight: 800;
+  color: #38bdf8;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+}
+
+/* Opponent Mini Cards (Partner & Opponent Hands) */
+.game-card.mini-card {
+  width: clamp(32px, 4.4vw, 44px);
+  height: calc(clamp(32px, 4.4vw, 44px) * 1.45);
+  border-radius: 6px;
+  border-width: 1.5px;
+}
+
+.game-card.mini-card .card-back-emblem {
+  font-size: 0.7rem;
+  width: 20px;
+  height: 20px;
+}
+
+.game-card.mini-card-vert {
+  width: calc(clamp(32px, 4.4vw, 44px) * 1.45);
+  height: clamp(32px, 4.4vw, 44px);
+  border-radius: 6px;
+  border-width: 1.5px;
+}
+
+.game-card.mini-card-vert .card-back-emblem {
+  font-size: 0.7rem;
+  width: 20px;
+  height: 20px;
+}
+
+/* In-Trick Arena Cards (Prominent, Centered, Crisp, Completely Opaque) */
+.game-card.in-trick {
+  width: var(--trick-card-w) !important;
+  height: var(--trick-card-h) !important;
+  transform: scale(1);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.75), 0 0 14px rgba(255, 255, 255, 0.18);
+  opacity: 1 !important;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  position: relative !important;
+  overflow: hidden !important;
+}
+
+.game-card.in-trick .card-inner {
+  padding: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  position: relative !important;
+  display: block !important;
+}
+
+/* Eliminate duplicate corner suit symbol & duplicate bottom-right corner: EXACTLY ONE suit symbol per card */
+.game-card.in-trick .card-corner.top-left .card-suit,
+.game-card.in-trick .card-corner.bottom-right,
+.game-card.in-trick .card-suit {
+  display: none !important;
+}
+
+.game-card.in-trick .card-corner.top-left {
+  position: absolute !important;
+  top: 2px !important;
+  left: 4px !important;
+  line-height: 1 !important;
+  align-items: flex-start !important;
+  z-index: 10 !important;
+}
+
+.game-card.in-trick .card-rank {
+  font-size: clamp(0.88rem, 1.1vw, 1.05rem) !important;
+  font-weight: 900 !important;
+  line-height: 1 !important;
+  display: block !important;
+  z-index: 10 !important;
+}
+
+.game-card.in-trick[data-rank="10"] .card-rank {
+  letter-spacing: -1px !important;
+  font-size: clamp(0.82rem, 1.05vw, 0.98rem) !important;
+}
+
+/* Exactly ONE prominent suit symbol placed in the dead CENTRE of the card */
+.game-card.in-trick .card-center {
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  transform: none !important;
+  pointer-events: none !important;
+  z-index: 2 !important;
+}
+
+.game-card.in-trick .center-symbol {
+  position: absolute !important;
+  top: 50% !important;
+  left: 50% !important;
+  transform: translate(-50%, -50%) !important;
+  font-size: clamp(1.35rem, 1.8vw, 1.7rem) !important;
+  line-height: 1 !important;
+  margin: 0 !important;
+  z-index: 2 !important;
+  text-shadow: 0 1px 3px rgba(0, 0, 0, 0.12) !important;
+}
+
+/* Point Value Badges (J=3, 9=2, A=1, 10=1) anchored neatly at the bottom edge */
+.game-card.in-trick .card-point-badge {
+  position: absolute !important;
+  bottom: 3px !important;
+  left: 50% !important;
+  transform: translateX(-50%) !important;
+  font-size: clamp(0.54rem, 0.68vw, 0.65rem) !important;
+  font-weight: 900 !important;
+  padding: 1px 5.5px !important;
+  border-radius: 9999px !important;
+  margin: 0 !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+  z-index: 5 !important;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28) !important;
+}
+
+/* Revealed Trump Card Thumbnail in HUD - Crisp, non-overlapping miniature layout */
+.game-card.trump-revealed-thumb {
+  width: clamp(46px, 5.2vw, 54px) !important;
+  height: calc(clamp(46px, 5.2vw, 54px) * 1.45) !important;
+  border-radius: 7px !important;
+  border: 1.5px solid #fbbf24 !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.65), 0 0 10px rgba(251, 191, 36, 0.45) !important;
+  flex-shrink: 0;
+  opacity: 1 !important;
+  background: #ffffff !important;
+  overflow: hidden !important;
+}
+
+.trump-card-preview .game-card.mini-card {
+  width: clamp(46px, 5.2vw, 54px) !important;
+  height: calc(clamp(46px, 5.2vw, 54px) * 1.45) !important;
+  border-radius: 7px !important;
+}
+
+.game-card.trump-revealed-thumb .card-inner {
+  padding: 3px 4px !important;
+  position: relative !important;
+  display: flex !important;
+  flex-direction: column !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  width: 100% !important;
+  height: 100% !important;
+  box-sizing: border-box !important;
+}
+
+.game-card.trump-revealed-thumb .card-corner.top-left {
+  position: static !important;
+  align-self: flex-start !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: flex-start !important;
+  line-height: 1 !important;
+}
+
+.game-card.trump-revealed-thumb .card-rank {
+  font-size: 0.82rem !important;
+  font-weight: 900 !important;
+  line-height: 1 !important;
+  letter-spacing: -0.5px !important;
+}
+
+/* Hide duplicate corner elements in miniature card */
+.game-card.trump-revealed-thumb .card-corner.top-left .card-suit,
+.game-card.trump-revealed-thumb .card-corner.bottom-right,
+.game-card.trump-revealed-thumb .corner-point-tag {
+  display: none !important;
+}
+
+.game-card.trump-revealed-thumb .card-center {
+  position: static !important;
+  transform: none !important;
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: center !important;
+  justify-content: center !important;
+  margin: auto 0 !important;
+  width: 100% !important;
+  gap: 2px !important;
+}
+
+.game-card.trump-revealed-thumb .center-symbol {
+  font-size: 1.15rem !important;
+  line-height: 1 !important;
+}
+
+.game-card.trump-revealed-thumb .card-point-badge {
+  font-size: 0.52rem !important;
+  font-weight: 900 !important;
+  padding: 1px 4.5px !important;
+  margin-top: 0 !important;
+  letter-spacing: 0.2px !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25) !important;
+  line-height: 1.15 !important;
+  white-space: nowrap !important;
+}
+
+/* Responsive Trump Card Thumbnail on Mobile: legible & crisp in top HUD */
+@media (max-width: 768px) {
+
+  .trump-card-preview .game-card.mini-card,
+  .game-card.trump-revealed-thumb {
+    width: clamp(32px, 5.2vw, 42px) !important;
+    height: calc(clamp(32px, 5.2vw, 42px) * 1.44) !important;
+    border-radius: 6px !important;
+    border-width: 1.5px !important;
+  }
+
+  .trump-card-preview .game-card.mini-card .card-back-emblem {
+    font-size: 0.62rem !important;
+    width: 16px !important;
+    height: 16px !important;
+    border-width: 1px !important;
+  }
+
+  .trump-card-preview .game-card.mini-card .card-back-label {
+    font-size: 0.5rem !important;
+    letter-spacing: 0.2px !important;
+  }
+
+  .game-card.trump-revealed-thumb .card-inner {
+    padding: 2px 3px !important;
+  }
+
+  .game-card.trump-revealed-thumb .card-rank {
+    font-size: 0.68rem !important;
+  }
+
+  .game-card.trump-revealed-thumb .center-symbol {
+    font-size: 0.95rem !important;
+  }
+
+  .game-card.trump-revealed-thumb .card-point-badge {
+    font-size: 0.48rem !important;
+    padding: 0 3px !important;
+  }
+}
+
+@media (max-width: 1024px), (max-height: 700px), (pointer: coarse) {
+
+  /* In trick played cards and bottom-right corners, hide duplicate corner suits on mobile */
+  .game-card.in-trick .card-corner.top-left .card-suit,
+  .game-card .card-corner.bottom-right,
+  .game-card .card-corner.bottom-right .card-suit,
+  .game-card.in-trick .card-suit {
+    display: none !important;
+  }
+
+  /* CRITICAL FOR CARD VISIBILITY IN HAND:
+     When cards overlap in player hand, the top-left index (rank + suit) MUST be prominently visible */
+  .player-hand-interactive .game-card .card-corner.top-left .card-suit {
+    display: block !important;
+    font-size: clamp(0.95rem, 2.4vw, 1.35rem) !important;
+    line-height: 1 !important;
+    margin-top: 1px !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+  }
+}
+
+@media (max-width: 480px) {
+  .player-hand-interactive .game-card .card-inner {
+    padding: 4px 5px !important;
+  }
+
+  .player-hand-interactive .game-card .card-corner.top-left {
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    line-height: 1 !important;
+  }
+
+  .player-hand-interactive .game-card .card-rank {
+    font-size: 1.15rem !important;
+    font-weight: 900 !important;
+    line-height: 1 !important;
+  }
+
+  .player-hand-interactive .game-card .card-corner.top-left .card-suit {
+    display: block !important;
+    font-size: 1.05rem !important;
+    line-height: 1 !important;
+    margin-top: 1px !important;
+    visibility: visible !important;
+    opacity: 1 !important;
+  }
+
+  .player-hand-interactive .game-card .center-symbol {
+    font-size: 1.75rem !important;
+  }
+
+  .player-hand-interactive .game-card .card-point-badge {
+    font-size: 0.62rem !important;
+    font-weight: 900 !important;
+    padding: 2px 6px !important;
+  }
+
+  .player-hand-interactive .game-card .corner-point-tag {
+    font-size: 0.6rem !important;
+    font-weight: 900 !important;
+    padding: 1px 4.5px !important;
+  }
+}
+
+/* ==========================================================================
+   LARGER CARDS IN BIDDING PHASE (4 Cards Dealt)
+   When only 4 cards are in hand, cards are prominently enlarged (+30%)
+   with beautiful spacing and elevation for clear inspection before bidding
+   ========================================================================== */
+.player-hand-interactive.bidding-hand {
+  padding-bottom: 8px !important;
+}
+
+.player-hand-interactive.bidding-hand .game-card {
+  --card-w: clamp(96px, 22.5vw, 126px);
+  --card-h: calc(var(--card-w) * 1.44);
+  margin-left: clamp(6px, 2.2vw, 20px) !important;
+  transform: translateY(-8px);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.75), 0 0 18px rgba(245, 158, 11, 0.3) !important;
+  border: 1.5px solid rgba(245, 158, 11, 0.5) !important;
+  transition: transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.25s ease !important;
+}
+
+.player-hand-interactive.bidding-hand .game-card:hover {
+  transform: translateY(-16px) scale(1.05);
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.9), 0 0 26px rgba(245, 158, 11, 0.55) !important;
+}
+
+@media (min-width: 769px) {
+  .player-hand-interactive.bidding-hand .game-card {
+    --card-w: clamp(142px, 12vw, 175px);
+    --card-h: calc(var(--card-w) * 1.44);
+    margin-left: 22px !important;
+    transform: translateY(-14px);
+  }
+}

@@ -1,0 +1,52 @@
+{
+  "name": "28-cards-gnanamai",
+  "version": "2.0.0",
+  "description": "28 Cards-Gnanamai — Classic 32-Card Trick-Taking Game Online (Multiplayer & AI) at https://28count.gnanamai.com",
+  "homepage": "https://28count.gnanamai.com",
+  "type": "module",
+  "scripts": {
+    "dev:client": "vite --config twenty-eight-game/vite.config.ts",
+    "dev:server": "tsx twenty-eight-game/server/server.ts",
+    "dev": "concurrently -n \"client,server\" -c \"cyan,magenta\" \"npm run dev:client\" \"npm run dev:server\"",
+    "build:client": "vite build --config twenty-eight-game/vite.config.ts && rm -rf dist && cp -r twenty-eight-game/client/dist dist",
+    "build:server": "node_modules/.bin/esbuild twenty-eight-game/server/server.ts --bundle --platform=node --format=esm --packages=external --outfile=dist-server/server/server.js && cp dist-server/server/server.js dist-server/server.js",
+    "build": "npm run build:client && npm run build:server",
+    "start": "node dist-server/server/server.js",
+    "test": "vitest run twenty-eight-game/test"
+  },
+  "keywords": [
+    "28-cards",
+    "28-card-game",
+    "twenty-eight",
+    "card-game",
+    "trick-taking",
+    "multiplayer",
+    "websocket",
+    "typescript",
+    "ai"
+  ],
+  "author": "Neha (Gnanam AI)",
+  "license": "ISC",
+  "dependencies": {
+    "@capacitor/android": "^8.6.2",
+    "@capacitor/app": "^8.1.2",
+    "@capacitor/cli": "^8.6.2",
+    "@capacitor/core": "^8.6.2",
+    "@capacitor/haptics": "^8.0.2",
+    "@capacitor/status-bar": "^8.0.4",
+    "express": "^4.21.2",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^9.0.0",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.13.4",
+    "@types/ws": "^8.5.14",
+    "concurrently": "^9.1.2",
+    "tsx": "^4.19.3",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.1",
+    "vitest": "^3.0.6"
+  }
+}
