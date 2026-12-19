@@ -1,5 +1,17 @@
-import { Card, Trick, TrumpInfo, PlayerSeat, TeamId, Suit, RoundResult } from './types.js';
-import { getTeamForSeat } from './constants.js';
+import {
+  Card,
+  Trick,
+  TrumpInfo,
+  PlayerSeat,
+  TeamId,
+  Suit,
+  RoundResult,
+  BidMultiplier,
+  GameState,
+  HeartScoreState,
+  TeamHeartEvent
+} from './types.js';
+import { getTeamForSeat, MAX_HEARTS_PER_TEAM } from './constants.js';
 
 /**
  * Checks whether a player can ask to reveal trump on their turn.
@@ -148,7 +160,10 @@ export function calculateRoundResult(
   bidAmount: number,
   trumpSuit: Suit,
   teamCardPoints: [number, number],
-  currentGamePoints: [number, number]
+  currentGamePoints: [number, number],
+  multiplier: BidMultiplier = 1,
+  doubledBySeat?: PlayerSeat,
+  redoubledBySeat?: PlayerSeat
 ): RoundResult {
   const biddingTeamId = getTeamForSeat(bidderSeat);
   const defendingTeamId: TeamId = biddingTeamId === 0 ? 1 : 0;
@@ -175,9 +190,13 @@ export function calculateRoundResult(
     1: currentGamePoints[1] + gamePointsDelta[1]
   };
 
+  const winningTeamId: TeamId = success ? biddingTeamId : defendingTeamId;
+  const bidderTeamName = biddingTeamId === 0 ? 'South & North' : 'East & West';
+
+  const multSuffix = multiplier === 4 ? ' [DOUBLE TO DOUBLE 4×]' : (multiplier === 2 ? ' [DOUBLE 2×]' : '');
   const summary = success
-    ? `Team ${biddingTeamId === 0 ? 'South & North' : 'East & West'} WON their bid of ${bidAmount} with ${pointsMade} points! (+${stakes} Game Points)`
-    : `Team ${biddingTeamId === 0 ? 'South & North' : 'East & West'} FAILED their bid of ${bidAmount} (only got ${pointsMade} pts). Defending team earns +${stakes}!`;
+    ? `Team ${bidderTeamName} WON their bid of ${bidAmount} with ${pointsMade} points!${multSuffix}`
+    : `Team ${bidderTeamName} FAILED their bid of ${bidAmount} (only got ${pointsMade} pts).${multSuffix}`;
 
   return {
     roundNumber,
@@ -185,11 +204,164 @@ export function calculateRoundResult(
     bidAmount,
     trumpSuit,
     biddingTeamId,
+    winningTeamId,
+    scoredTeamId: biddingTeamId,
+    scoredTeamWon: success,
+    multiplier,
+    doubledBySeat,
+    redoubledBySeat,
     teamPoints: { 0: teamCardPoints[0], 1: teamCardPoints[1] },
     bidderSuccess: success,
     gamePointsDelta,
     newGamePoints,
     summary
+  };
+}
+
+/**
+ * Opposing (defending) team gets the first opportunity after bidding to declare Double (2x).
+ * Eligible for any un-passed player on the opposing team during AWAITING_OPPONENT_DOUBLE.
+ */
+export function canPlayerCallDouble(
+  state: Pick<GameState, 'phase' | 'highestBidderSeat' | 'roundMultiplier' | 'doubleStage' | 'doublePassedSeats'>,
+  seat: PlayerSeat
+): boolean {
+  if (state.phase !== 'DOUBLE_CHALLENGE') return false;
+  if (state.doubleStage !== 'AWAITING_OPPONENT_DOUBLE') return false;
+  if (state.highestBidderSeat === undefined) return false;
+  if ((state.roundMultiplier || 1) !== 1) return false;
+  if (state.doublePassedSeats?.includes(seat)) return false;
+  return getTeamForSeat(seat) !== getTeamForSeat(state.highestBidderSeat);
+}
+
+/**
+ * Bidding team gets the option to declare Double of Double (4x) ONLY after opposing team declared Double.
+ * Eligible for any un-passed player on the bidding team during AWAITING_BIDDER_REDOUBLE.
+ */
+export function canPlayerCallRedouble(
+  state: Pick<GameState, 'phase' | 'highestBidderSeat' | 'roundMultiplier' | 'doubleStage' | 'doublePassedSeats' | 'doubledBySeat'>,
+  seat: PlayerSeat
+): boolean {
+  if (state.phase !== 'DOUBLE_CHALLENGE') return false;
+  if (state.doubleStage !== 'AWAITING_BIDDER_REDOUBLE') return false;
+  if (state.highestBidderSeat === undefined || state.doubledBySeat === undefined) return false;
+  if ((state.roundMultiplier || 1) !== 2) return false;
+  if (state.doublePassedSeats?.includes(seat)) return false;
+  return getTeamForSeat(seat) === getTeamForSeat(state.highestBidderSeat);
+}
+
+export function canPlayerRespondDoublePass(
+  state: Pick<GameState, 'phase' | 'highestBidderSeat' | 'doubleStage' | 'doublePassedSeats'>,
+  seat: PlayerSeat
+): boolean {
+  if (state.phase !== 'DOUBLE_CHALLENGE') return false;
+  if (state.highestBidderSeat === undefined) return false;
+  if (state.doublePassedSeats?.includes(seat)) return false;
+  const bidderTeam = getTeamForSeat(state.highestBidderSeat);
+  const playerTeam = getTeamForSeat(seat);
+  if (state.doubleStage === 'AWAITING_OPPONENT_DOUBLE') {
+    return playerTeam !== bidderTeam;
+  }
+  if (state.doubleStage === 'AWAITING_BIDDER_REDOUBLE') {
+    return playerTeam === bidderTeam;
+  }
+  return false;
+}
+
+export function clampHeartCount(value: unknown): number {
+  const num = typeof value === 'number' && Number.isFinite(value) ? Math.floor(value) : 0;
+  return Math.max(0, Math.min(MAX_HEARTS_PER_TEAM, num));
+}
+
+export function getNormalizedHeartCounts(team?: Partial<HeartScoreState>): HeartScoreState {
+  return {
+    redHearts: clampHeartCount(team?.redHearts ?? 0),
+    blackHearts: clampHeartCount(team?.blackHearts ?? 0)
+  };
+}
+
+/**
+ * Correct Final Heart Scoring Logic with Double (2x) and Redouble (4x) Multipliers:
+ * - Applies each heart step one at a time, stopping immediately if 6 Red Hearts (victory)
+ *   or 6 Black Hearts (defeat) is reached.
+ * - Positive progression (win):
+ *   1. First remove black hearts one at a time while blackHearts > 0 (never add red while black remains).
+ *   2. Only after blackHearts === 0, add red hearts one at a time up to 6.
+ * - Negative progression (loss):
+ *   1. First remove red hearts one at a time while redHearts > 0 (never add black while red remains).
+ *   2. Only after redHearts === 0, add black hearts one at a time up to 6.
+ */
+export function applyRoundToHeartCounts(
+  current: HeartScoreState,
+  wonRound: boolean,
+  roundNumber: number,
+  multiplier: BidMultiplier = 1
+): { redHearts: number; blackHearts: number; event: TeamHeartEvent } {
+  const redBefore = clampHeartCount(current.redHearts);
+  const blackBefore = clampHeartCount(current.blackHearts);
+  const stepsRequested: number = multiplier === 4 ? 4 : (multiplier === 2 ? 2 : 1);
+
+  let red = redBefore;
+  let black = blackBefore;
+  let stepsApplied = 0;
+  const removedRedIndices: number[] = [];
+  const addedRedIndices: number[] = [];
+  const removedBlackIndices: number[] = [];
+  const addedBlackIndices: number[] = [];
+
+  for (let i = 0; i < stepsRequested; i++) {
+    // Stop immediately if match-ending condition is already reached
+    if (red >= MAX_HEARTS_PER_TEAM || black >= MAX_HEARTS_PER_TEAM) {
+      break;
+    }
+
+    if (wonRound) {
+      if (black > 0) {
+        black -= 1;
+        removedBlackIndices.push(black);
+        stepsApplied++;
+      } else if (red < MAX_HEARTS_PER_TEAM) {
+        addedRedIndices.push(red);
+        red += 1;
+        stepsApplied++;
+        if (red >= MAX_HEARTS_PER_TEAM) break;
+      } else {
+        break;
+      }
+    } else {
+      if (red > 0) {
+        red -= 1;
+        removedRedIndices.push(red);
+        stepsApplied++;
+      } else if (black < MAX_HEARTS_PER_TEAM) {
+        addedBlackIndices.push(black);
+        black += 1;
+        stepsApplied++;
+        if (black >= MAX_HEARTS_PER_TEAM) break;
+      } else {
+        break;
+      }
+    }
+  }
+
+  return {
+    redHearts: red,
+    blackHearts: black,
+    event: {
+      roundNumber,
+      multiplier,
+      wonRound,
+      stepsRequested,
+      stepsApplied,
+      redHeartsBefore: redBefore,
+      redHeartsAfter: red,
+      blackHeartsBefore: blackBefore,
+      blackHeartsAfter: black,
+      removedRedIndices,
+      addedRedIndices,
+      removedBlackIndices,
+      addedBlackIndices
+    }
   };
 }
 

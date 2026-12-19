@@ -33,6 +33,8 @@ export const TOTAL_GAME_POINTS_IN_DECK = 28;
 export const MIN_BID = 16;
 export const MAX_BID = 28;
 export const TARGET_MATCH_POINTS = 6;
+export const MAX_HEARTS_PER_TEAM = 6;
+export const PROGRESSION_SLOT_COUNT = MAX_HEARTS_PER_TEAM;
 
 export const SEAT_NAMES: Record<PlayerSeat, string> = {
   0: 'South (You)',

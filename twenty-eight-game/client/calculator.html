@@ -1,42 +1,46 @@
 <!DOCTYPE html>
 <html lang="en">
-  <head>
-    <!-- Google tag (gtag.js) - Google Analytics 4 -->
-    <script async src="https://www.googletagmanager.com/gtag/js?id=G-PMCTKQVCG5"></script>
-    <script>
-      window.dataLayer = window.dataLayer || [];
-      function gtag(){dataLayer.push(arguments);}
-      gtag('js', new Date());
 
-      gtag('config', 'G-PMCTKQVCG5', {
-        send_page_view: true,
-        cookie_flags: 'SameSite=Lax;Secure'
-      });
-    </script>
+<head>
+  <!-- Google tag (gtag.js) - Google Analytics 4 -->
+  <script async src="https://www.googletagmanager.com/gtag/js?id=G-PMCTKQVCG5"></script>
+  <script>
+    window.dataLayer = window.dataLayer || [];
+    function gtag() { dataLayer.push(arguments); }
+    gtag('js', new Date());
 
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>28 Card Game Points Calculator &amp; Score Tracker | 28 Cards</title>
-    
-    <meta name="description" content="Interactive 28 Cards-Gnanamai point calculator. Calculate card points (J=3, 9=2, A=1, 10=1), verify trick scores out of 28, and calculate match peg results." />
-    <meta name="keywords" content="28 Cards Calculator, 28 card game score calculator, twenty-eight point counter, calculate 28 card score, 28 Cards-Gnanamai" />
-    <meta name="author" content="Gnanam AI" />
-    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
-    <link rel="canonical" href="https://28count.gnanamai.com/calculator" />
-    <link rel="manifest" href="/manifest.json" />
+    gtag('config', 'G-PMCTKQVCG5', {
+      send_page_view: true,
+      cookie_flags: 'SameSite=Lax;Secure'
+    });
+  </script>
 
-    <!-- Open Graph -->
-    <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://28count.gnanamai.com/calculator" />
-    <meta property="og:title" content="28 Cards-Gnanamai Point Calculator" />
-    <meta property="og:description" content="Calculate 28 card scores live: Jacks (3), Nines (2), Aces (1), Tens (1) and match peg outcomes." />
-    <meta property="og:site_name" content="28 Cards-Gnanamai" />
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>28 Card Game Points Calculator &amp; Score Tracker | 28 Cards</title>
+
+  <meta name="description"
+    content="Interactive 28 Cards-Gnanamai calculator. Add card points (J=3, 9=2, A=1, 10=1), verify trick totals out of 28, and track match scores." />
+  <meta name="keywords"
+    content="28 Cards Calculator, 28 card game score calculator, twenty-eight point counter, calculate 28 card score, 28 Cards-Gnanamai" />
+  <meta name="author" content="Gnanam AI" />
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+  <link rel="canonical" href="https://28count.gnanamai.com/calculator" />
+  <link rel="manifest" href="/manifest.json" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://28count.gnanamai.com/calculator" />
+  <meta property="og:title" content="28 Cards-Gnanamai Point Calculator" />
+  <meta property="og:description"
+    content="Calculate 28 card scores live: Jacks (3), Nines (2), Aces (1), Tens (1) and match peg outcomes." />
+  <meta property="og:site_name" content="28 Cards-Gnanamai" />
   <meta property="og:image" content="https://28count.gnanamai.com/og-image.png?v=16" />
   <meta property="og:image:width" content="1200" />
   <meta property="og:image:height" content="630" />
 
-    <!-- Schema.org SoftwareApplication JSON-LD -->
-    <script type="application/ld+json">
+  <!-- Schema.org SoftwareApplication JSON-LD -->
+  <script type="application/ld+json">
     {
       "@context": "https://schema.org",
       "@type": "SoftwareApplication",
@@ -48,256 +52,266 @@
     }
     </script>
 
-    <meta name="theme-color" content="#062b1a" />
-    <link rel="stylesheet" href="/src/styles/table.css" />
-    <link rel="stylesheet" href="/src/styles/cards.css" />
-    <link rel="stylesheet" href="/src/styles/pages.css" />
-      <!-- Favicon & Icons -->
-    <link rel="icon" type="image/png" href="/favicon.png" />
-    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-  </head>
-  <body class="content-page-wrapper">
-    <header class="subpage-header">
-      <a href="/" class="brand-link" title="28 Cards-Gnanamai Home">
-        <img src="/logo.png" alt="28 Cards-Gnanamai Logo" class="brand-logo-img" />
-        <span class="brand-title-28">28 Cards-Gnanamai</span>
-      </a>
+  <meta name="theme-color" content="#062b1a" />
+  <link rel="stylesheet" href="/src/styles/table.css" />
+  <link rel="stylesheet" href="/src/styles/cards.css" />
+  <link rel="stylesheet" href="/src/styles/pages.css" />
+  <!-- Favicon & Icons -->
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+</head>
 
-      <nav class="subpage-nav-links">
-        <a href="/">Play Online</a>
-        <a href="/rules">Rules</a>
-        <a href="/how-to-play">How to Play</a>
-        <a href="/strategy">Strategy</a>
-        <a href="/calculator" class="active">Calculator</a>
-        <a href="/faq">FAQ</a>
-        <a href="/multiplayer">Multiplayer</a>
-        <a href="/" class="btn-nav-play">▶ Play Now</a>
-      </nav>
-    </header>
+<body class="content-page-wrapper">
+  <header class="subpage-header">
+    <a href="/" class="brand-link" title="28 Cards-Gnanamai Home">
+      <img src="/logo.png" alt="28 Cards-Gnanamai Logo" class="brand-logo-img" />
+      <span class="brand-title-28">28 Cards-Gnanamai</span>
+    </a>
 
-    <main class="page-container">
-      <div class="page-hero">
-        <span class="page-hero-badge">Interactive Tool</span>
-        <h1>28 Cards-Gnanamai Score Calculator</h1>
-        <p class="page-hero-subtitle">
-          Quickly tally captured tricks, verify round totals out of 28, and calculate match peg gains or penalties.
-        </p>
-      </div>
+    <nav class="subpage-nav-links">
+      <a href="/">Play Online</a>
+      <a href="/rules">Rules</a>
+      <a href="/how-to-play">How to Play</a>
+      <a href="/strategy">Strategy</a>
+      <a href="/calculator" class="active">Calculator</a>
+      <a href="/faq">FAQ</a>
+      <a href="/multiplayer">Multiplayer</a>
+      <a href="/" class="btn-nav-play">▶ Play Now</a>
+    </nav>
+  </header>
 
-      <!-- Interactive Calculator Tool -->
-      <div class="calc-container">
-        <div class="calc-grid">
-          <!-- Card Count Stepper -->
-          <div class="calc-box">
-            <h4>1. Captured Point Cards</h4>
-            
-            <div class="calc-stepper-row">
-              <div>
-                <strong>Jacks (3 pts each)</strong>
-                <div style="font-size: 0.78rem; color: #94a3b8;">Max 4 in deck (12 pts)</div>
-              </div>
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <button class="calc-btn" id="btn-jacks-minus" type="button">-</button>
-                <span style="font-size: 1.2rem; font-weight: 900; min-width: 24px; text-align: center;" id="val-jacks">0</span>
-                <button class="calc-btn" id="btn-jacks-plus" type="button">+</button>
-              </div>
-            </div>
+  <main class="page-container">
+    <div class="page-hero">
+      <span class="page-hero-badge">Interactive Tool</span>
+      <h1>28 Cards-Gnanamai Score Calculator</h1>
+      <p class="page-hero-subtitle">
+        Quickly tally captured tricks, verify round totals out of 28, and calculate match peg gains or penalties.
+      </p>
+    </div>
 
-            <div class="calc-stepper-row">
-              <div>
-                <strong>Nines (2 pts each)</strong>
-                <div style="font-size: 0.78rem; color: #94a3b8;">Max 4 in deck (8 pts)</div>
-              </div>
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <button class="calc-btn" id="btn-nines-minus" type="button">-</button>
-                <span style="font-size: 1.2rem; font-weight: 900; min-width: 24px; text-align: center;" id="val-nines">0</span>
-                <button class="calc-btn" id="btn-nines-plus" type="button">+</button>
-              </div>
-            </div>
+    <!-- Interactive Calculator Tool -->
+    <div class="calc-container">
+      <div class="calc-grid">
+        <!-- Card Count Stepper -->
+        <div class="calc-box">
+          <h4>1. Captured Point Cards</h4>
 
-            <div class="calc-stepper-row">
-              <div>
-                <strong>Aces (1 pt each)</strong>
-                <div style="font-size: 0.78rem; color: #94a3b8;">Max 4 in deck (4 pts)</div>
-              </div>
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <button class="calc-btn" id="btn-aces-minus" type="button">-</button>
-                <span style="font-size: 1.2rem; font-weight: 900; min-width: 24px; text-align: center;" id="val-aces">0</span>
-                <button class="calc-btn" id="btn-aces-plus" type="button">+</button>
-              </div>
-            </div>
-
-            <div class="calc-stepper-row">
-              <div>
-                <strong>Tens (1 pt each)</strong>
-                <div style="font-size: 0.78rem; color: #94a3b8;">Max 4 in deck (4 pts)</div>
-              </div>
-              <div style="display: flex; align-items: center; gap: 8px;">
-                <button class="calc-btn" id="btn-tens-minus" type="button">-</button>
-                <span style="font-size: 1.2rem; font-weight: 900; min-width: 24px; text-align: center;" id="val-tens">0</span>
-                <button class="calc-btn" id="btn-tens-plus" type="button">+</button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Total Display & Match Peg Outcome -->
-          <div class="calc-box" style="display: flex; flex-direction: column; justify-content: space-between;">
+          <div class="calc-stepper-row">
             <div>
-              <h4>2. Total Round Score</h4>
-              <div class="calc-result-display">
-                <div class="calc-result-score" id="display-total-points">0</div>
-                <div style="color: #cbd5e1; font-size: 0.88rem; font-weight: 700;">Out of 28 Maximum Points</div>
-              </div>
+              <strong>Jacks (3 pts each)</strong>
+              <div style="font-size: 0.78rem; color: #94a3b8;">Max 4 in deck (12 pts)</div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <button class="calc-btn" id="btn-jacks-minus" type="button">-</button>
+              <span style="font-size: 1.2rem; font-weight: 900; min-width: 24px; text-align: center;"
+                id="val-jacks">0</span>
+              <button class="calc-btn" id="btn-jacks-plus" type="button">+</button>
+            </div>
+          </div>
 
-              <div style="margin-top: 18px;">
-                <label for="select-bid-val" style="display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 6px;">
-                  Bidding Contract:
-                </label>
-                <select id="select-bid-val" style="width: 100%; min-height: 44px; background: rgba(15,23,42,0.9); border: 1px solid rgba(56,189,248,0.4); border-radius: 8px; color: #fff; padding: 8px 12px; font-weight: 700;">
-                  <option value="16" selected>Bid 16 Points (+1 Peg)</option>
-                  <option value="17">Bid 17 Points (+1 Peg)</option>
-                  <option value="18">Bid 18 Points (+1 Peg)</option>
-                  <option value="19">Bid 19 Points (+1 Peg)</option>
-                  <option value="20">Bid 20 Points (+2 Pegs - High Stakes)</option>
-                  <option value="21">Bid 21 Points (+2 Pegs - High Stakes)</option>
-                  <option value="24">Bid 24 Points (+2 Pegs - High Stakes)</option>
-                  <option value="28">Bid 28 Points (+3 Pegs - Maximum)</option>
-                </select>
-              </div>
+          <div class="calc-stepper-row">
+            <div>
+              <strong>Nines (2 pts each)</strong>
+              <div style="font-size: 0.78rem; color: #94a3b8;">Max 4 in deck (8 pts)</div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <button class="calc-btn" id="btn-nines-minus" type="button">-</button>
+              <span style="font-size: 1.2rem; font-weight: 900; min-width: 24px; text-align: center;"
+                id="val-nines">0</span>
+              <button class="calc-btn" id="btn-nines-plus" type="button">+</button>
+            </div>
+          </div>
+
+          <div class="calc-stepper-row">
+            <div>
+              <strong>Aces (1 pt each)</strong>
+              <div style="font-size: 0.78rem; color: #94a3b8;">Max 4 in deck (4 pts)</div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <button class="calc-btn" id="btn-aces-minus" type="button">-</button>
+              <span style="font-size: 1.2rem; font-weight: 900; min-width: 24px; text-align: center;"
+                id="val-aces">0</span>
+              <button class="calc-btn" id="btn-aces-plus" type="button">+</button>
+            </div>
+          </div>
+
+          <div class="calc-stepper-row">
+            <div>
+              <strong>Tens (1 pt each)</strong>
+              <div style="font-size: 0.78rem; color: #94a3b8;">Max 4 in deck (4 pts)</div>
+            </div>
+            <div style="display: flex; align-items: center; gap: 8px;">
+              <button class="calc-btn" id="btn-tens-minus" type="button">-</button>
+              <span style="font-size: 1.2rem; font-weight: 900; min-width: 24px; text-align: center;"
+                id="val-tens">0</span>
+              <button class="calc-btn" id="btn-tens-plus" type="button">+</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Total Display & Match Peg Outcome -->
+        <div class="calc-box" style="display: flex; flex-direction: column; justify-content: space-between;">
+          <div>
+            <h4>2. Total Round Score</h4>
+            <div class="calc-result-display">
+              <div class="calc-result-score" id="display-total-points">0</div>
+              <div style="color: #cbd5e1; font-size: 0.88rem; font-weight: 700;">Out of 28 Maximum Points</div>
             </div>
 
-            <div id="box-contract-outcome" style="margin-top: 16px; padding: 12px; border-radius: 8px; text-align: center; font-weight: 800; background: rgba(239,68,68,0.2); color: #f87171; border: 1px solid rgba(239,68,68,0.4);">
-              Needs 16 more points to make bid!
+            <div style="margin-top: 18px;">
+              <label for="select-bid-val"
+                style="display: block; font-size: 0.85rem; color: #94a3b8; margin-bottom: 6px;">
+                Bidding Contract:
+              </label>
+              <select id="select-bid-val"
+                style="width: 100%; min-height: 44px; background: rgba(15,23,42,0.9); border: 1px solid rgba(56,189,248,0.4); border-radius: 8px; color: #fff; padding: 8px 12px; font-weight: 700;">
+                <option value="16" selected>Bid 16 Points (+1 Peg)</option>
+                <option value="17">Bid 17 Points (+1 Peg)</option>
+                <option value="18">Bid 18 Points (+1 Peg)</option>
+                <option value="19">Bid 19 Points (+1 Peg)</option>
+                <option value="20">Bid 20 Points (+2 Pegs - High Stakes)</option>
+                <option value="21">Bid 21 Points (+2 Pegs - High Stakes)</option>
+                <option value="24">Bid 24 Points (+2 Pegs - High Stakes)</option>
+                <option value="28">Bid 28 Points (+3 Pegs - Maximum)</option>
+              </select>
             </div>
+          </div>
+
+          <div id="box-contract-outcome"
+            style="margin-top: 16px; padding: 12px; border-radius: 8px; text-align: center; font-weight: 800; background: rgba(239,68,68,0.2); color: #f87171; border: 1px solid rgba(239,68,68,0.4);">
+            Needs 16 more points to make bid!
           </div>
         </div>
       </div>
+    </div>
 
-      <!-- Reference Table -->
-      <section class="info-section">
-        <h2>📋 Quick Stake &amp; Match Peg Reference Table</h2>
-        <div style="overflow-x: auto;">
-          <table class="scoreboard-table">
-            <thead>
-              <tr>
-                <th>Bid Range</th>
-                <th>Contract Difficulty</th>
-                <th>Successful Bidder Reward</th>
-                <th>Failed Bid Penalty</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr>
-                <td><strong>16 – 19</strong></td>
-                <td>Standard Contract</td>
-                <td style="color: #4ade80;">+1 Match Peg</td>
-                <td style="color: #f87171;">-1 Match Peg (Defenders get +1)</td>
-              </tr>
-              <tr>
-                <td><strong>20 – 27</strong></td>
-                <td>High Stakes Contract</td>
-                <td style="color: #4ade80;">+2 Match Pegs</td>
-                <td style="color: #f87171;">-2 Match Pegs (Defenders get +2)</td>
-              </tr>
-              <tr>
-                <td><strong>28 (All In)</strong></td>
-                <td>Maximum / Soleil</td>
-                <td style="color: #fbbf24;">+3 Match Pegs</td>
-                <td style="color: #f87171;">-3 Match Pegs (Defenders get +3)</td>
-              </tr>
-            </tbody>
-          </table>
+    <!-- Reference Table -->
+    <section class="info-section">
+      <h2>📋 Quick Stake &amp; Match Peg Reference Table</h2>
+      <div style="overflow-x: auto;">
+        <table class="scoreboard-table">
+          <thead>
+            <tr>
+              <th>Bid Range</th>
+              <th>Contract Difficulty</th>
+              <th>Successful Bidder Reward</th>
+              <th>Failed Bid Penalty</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>16 – 19</strong></td>
+              <td>Standard Contract</td>
+              <td style="color: #4ade80;">+1 Match Peg</td>
+              <td style="color: #f87171;">-1 Match Peg (Defenders get +1)</td>
+            </tr>
+            <tr>
+              <td><strong>20 – 27</strong></td>
+              <td>High Stakes Contract</td>
+              <td style="color: #4ade80;">+2 Match Pegs</td>
+              <td style="color: #f87171;">-2 Match Pegs (Defenders get +2)</td>
+            </tr>
+            <tr>
+              <td><strong>28 (All In)</strong></td>
+              <td>Maximum / Soleil</td>
+              <td style="color: #fbbf24;">+3 Match Pegs</td>
+              <td style="color: #f87171;">-3 Match Pegs (Defenders get +3)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer-28">
+    <div class="footer-inner">
+      <div class="footer-nav-grid">
+        <div class="footer-col">
+          <h5>28 Cards-Gnanamai</h5>
+          <a href="/">Play Online</a>
+          <a href="/multiplayer">Multiplayer Lobby</a>
+          <a href="/rules">Official Rules</a>
         </div>
-      </section>
-    </main>
-
-    <footer class="site-footer-28">
-      <div class="footer-inner">
-        <div class="footer-nav-grid">
-          <div class="footer-col">
-            <h5>28 Cards-Gnanamai</h5>
-            <a href="/">Play Online</a>
-            <a href="/multiplayer">Multiplayer Lobby</a>
-            <a href="/rules">Official Rules</a>
-          </div>
-          <div class="footer-col">
-            <h5>Guides &amp; Tools</h5>
-            <a href="/how-to-play">How to Play Tutorial</a>
-            <a href="/bidding-guide">Bidding Chart &amp; Guide</a>
+        <div class="footer-col">
+          <h5>Guides &amp; Tools</h5>
+          <a href="/how-to-play">How to Play Tutorial</a>
+          <a href="/bidding-guide">Bidding Chart &amp; Guide</a>
           <a href="/strategy">Strategy Guide</a>
           <a href="/28-vs-29-card-game">28 vs 29 Card Game</a>
-            <a href="/calculator">Point Calculator</a>
-            <a href="/faq">Frequently Asked Questions</a>
-          </div>
-          <div class="footer-col">
-            <h5>Legal &amp; Studio</h5>
-            <a href="/about">About Gnanam AI</a>
-            <a href="/privacy">Privacy Policy</a>
-            <a href="/terms">Terms of Service</a>
-            <a href="https://cards.gnanamai.com/" target="_blank" rel="noopener">Play 7 Cards Least Online</a>
-              <a href="https://uno.gnanamai.com/" target="_blank" rel="noopener">Play UNO Party Online</a>
-          </div>
+          <a href="/calculator">Point Calculator</a>
+          <a href="/faq">Frequently Asked Questions</a>
         </div>
-
-        <div class="footer-bottom-row">
-          <span>&copy; 2026 <strong>28 Cards-Gnanamai</strong>. Operated by <strong>Gnanam AI</strong>. All rights reserved.</span>
-          <span>Authentic 32-Card Twenty-Eight Gameplay.</span>
+        <div class="footer-col">
+          <h5>Legal &amp; Studio</h5>
+          <a href="/about">About Gnanam AI</a>
+          <a href="/privacy">Privacy Policy</a>
+          <a href="/terms">Terms of Service</a>
+          <a href="https://cards.gnanamai.com/" target="_blank" rel="noopener">Play 7 Cards Least Online</a>
+          <a href="https://uno.gnanamai.com/" target="_blank" rel="noopener">Play UNO Party Online</a>
         </div>
       </div>
-    </footer>
 
-    <!-- Interactive Script -->
-    <script>
-      (function() {
-        var jacks = 0, nines = 0, aces = 0, tens = 0;
-        
-        function update() {
-          document.getElementById('val-jacks').textContent = jacks;
-          document.getElementById('val-nines').textContent = nines;
-          document.getElementById('val-aces').textContent = aces;
-          document.getElementById('val-tens').textContent = tens;
+      <div class="footer-bottom-row">
+        <span>&copy; 2026 <strong>28 Cards-Gnanamai</strong>. Operated by <strong>Gnanam AI</strong>. All rights
+          reserved.</span>
+        <span>Authentic 32-Card Twenty-Eight Gameplay.</span>
+      </div>
+    </div>
+  </footer>
 
-          var total = (jacks * 3) + (nines * 2) + (aces * 1) + (tens * 1);
-          document.getElementById('display-total-points').textContent = total;
+  <!-- Interactive Script -->
+  <script>
+    (function () {
+      var jacks = 0, nines = 0, aces = 0, tens = 0;
 
-          var bid = parseInt(document.getElementById('select-bid-val').value, 10);
-          var outcomeEl = document.getElementById('box-contract-outcome');
+      function update() {
+        document.getElementById('val-jacks').textContent = jacks;
+        document.getElementById('val-nines').textContent = nines;
+        document.getElementById('val-aces').textContent = aces;
+        document.getElementById('val-tens').textContent = tens;
 
-          if (total >= bid) {
-            var pegs = bid >= 28 ? 3 : (bid >= 20 ? 2 : 1);
-            outcomeEl.style.background = 'rgba(34, 197, 94, 0.2)';
-            outcomeEl.style.color = '#4ade80';
-            outcomeEl.style.borderColor = 'rgba(34, 197, 94, 0.4)';
-            outcomeEl.textContent = '🎉 Bid Met! +' + pegs + ' Match Pegs earned by bidding team!';
-          } else {
-            var diff = bid - total;
-            outcomeEl.style.background = 'rgba(239, 68, 68, 0.2)';
-            outcomeEl.style.color = '#f87171';
-            outcomeEl.style.borderColor = 'rgba(239, 68, 68, 0.4)';
-            outcomeEl.textContent = '⚠️ Needs ' + diff + ' more point' + (diff === 1 ? '' : 's') + ' to make bid ' + bid + '!';
-          }
+        var total = (jacks * 3) + (nines * 2) + (aces * 1) + (tens * 1);
+        document.getElementById('display-total-points').textContent = total;
+
+        var bid = parseInt(document.getElementById('select-bid-val').value, 10);
+        var outcomeEl = document.getElementById('box-contract-outcome');
+
+        if (total >= bid) {
+          var pegs = bid >= 28 ? 3 : (bid >= 20 ? 2 : 1);
+          outcomeEl.style.background = 'rgba(34, 197, 94, 0.2)';
+          outcomeEl.style.color = '#4ade80';
+          outcomeEl.style.borderColor = 'rgba(34, 197, 94, 0.4)';
+          outcomeEl.textContent = '🎉 Bid Met! +' + pegs + ' Match Pegs earned by bidding team!';
+        } else {
+          var diff = bid - total;
+          outcomeEl.style.background = 'rgba(239, 68, 68, 0.2)';
+          outcomeEl.style.color = '#f87171';
+          outcomeEl.style.borderColor = 'rgba(239, 68, 68, 0.4)';
+          outcomeEl.textContent = '⚠️ Needs ' + diff + ' more point' + (diff === 1 ? '' : 's') + ' to make bid ' + bid + '!';
         }
+      }
 
-        function setupStepper(btnMinus, btnPlus, getter, setter, max) {
-          document.getElementById(btnMinus).addEventListener('click', function() {
-            var v = getter();
-            if (v > 0) { setter(v - 1); update(); }
-          });
-          document.getElementById(btnPlus).addEventListener('click', function() {
-            var v = getter();
-            if (v < max) { setter(v + 1); update(); }
-          });
-        }
+      function setupStepper(btnMinus, btnPlus, getter, setter, max) {
+        document.getElementById(btnMinus).addEventListener('click', function () {
+          var v = getter();
+          if (v > 0) { setter(v - 1); update(); }
+        });
+        document.getElementById(btnPlus).addEventListener('click', function () {
+          var v = getter();
+          if (v < max) { setter(v + 1); update(); }
+        });
+      }
 
-        setupStepper('btn-jacks-minus', 'btn-jacks-plus', function() { return jacks; }, function(v) { jacks = v; }, 4);
-        setupStepper('btn-nines-minus', 'btn-nines-plus', function() { return nines; }, function(v) { nines = v; }, 4);
-        setupStepper('btn-aces-minus', 'btn-aces-plus', function() { return aces; }, function(v) { aces = v; }, 4);
-        setupStepper('btn-tens-minus', 'btn-tens-plus', function() { return tens; }, function(v) { tens = v; }, 4);
+      setupStepper('btn-jacks-minus', 'btn-jacks-plus', function () { return jacks; }, function (v) { jacks = v; }, 4);
+      setupStepper('btn-nines-minus', 'btn-nines-plus', function () { return nines; }, function (v) { nines = v; }, 4);
+      setupStepper('btn-aces-minus', 'btn-aces-plus', function () { return aces; }, function (v) { aces = v; }, 4);
+      setupStepper('btn-tens-minus', 'btn-tens-plus', function () { return tens; }, function (v) { tens = v; }, 4);
 
-        document.getElementById('select-bid-val').addEventListener('change', update);
-        update();
-      })();
-    </script>
-  </body>
+      document.getElementById('select-bid-val').addEventListener('change', update);
+      update();
+    })();
+  </script>
+</body>
+
 </html>

@@ -1,4 +1,4 @@
-import { getPublicOrigin } from '../utils/platform.js';
+import { getPublicOrigin, assetUrl, isCrazyGamesBuild } from '../utils/platform.js';
 
 export interface StartGameOptions {
   playerName: string;
@@ -11,6 +11,7 @@ export interface StartGameOptions {
   isTournament?: boolean;
   tournamentStage?: 1 | 2 | 3;
   isPublicMatch?: boolean;
+  isCreateRoom?: boolean;
 }
 
 export type HubAction = 'profile' | 'daily' | 'leaderboard' | 'tutorial' | 'settings';
@@ -40,11 +41,25 @@ export class StartScreen {
     this.onExperienceChange = onExperienceChange;
   }
 
+  private generateFreshRoomCode(excludeCode?: string): string {
+    const excluded = (excludeCode || '').trim().toUpperCase();
+    let code = '';
+    for (let i = 0; i < 12; i++) {
+      code = 'RM' + Math.floor(1000 + Math.random() * 9000);
+      if (code !== excluded) break;
+    }
+    return code;
+  }
+
   public render(initialRoomId?: string): void {
     const savedName = typeof localStorage !== 'undefined' ? (localStorage.getItem('28_player_name') || '') : '';
     const savedAvatar = typeof localStorage !== 'undefined' ? (localStorage.getItem('28_player_avatar') || '🤠') : '🤠';
     const savedExp = typeof localStorage !== 'undefined' ? localStorage.getItem('28cards_experience_level') : null;
+    const savedDiff = typeof localStorage !== 'undefined' ? localStorage.getItem('28_ai_difficulty') : null;
     this.selectedExperience = savedExp === 'experienced' ? 'experienced' : 'beginner';
+    if (savedDiff === 'easy' || savedDiff === 'medium' || savedDiff === 'hard') {
+      this.selectedDifficulty = savedDiff;
+    }
     if (typeof document !== 'undefined' && document.body) {
       document.body.setAttribute('data-experience', this.selectedExperience);
     }
@@ -52,11 +67,14 @@ export class StartScreen {
       this.selectedAvatar = savedAvatar;
     }
 
-    const defaultRoom = initialRoomId && initialRoomId !== 'SOLO_ROOM' && !initialRoomId.startsWith('solo') ? initialRoomId : '';
+    const defaultRoom = initialRoomId && initialRoomId !== 'SOLO_ROOM' && !initialRoomId.startsWith('solo')
+      ? initialRoomId.trim().toUpperCase()
+      : '';
     if (defaultRoom) {
       this.selectedMode = 'MULTIPLAYER';
     }
-    this.hostRoomCode = defaultRoom || ('RM' + Math.floor(1000 + Math.random() * 9000));
+    // Never reuse a pre-filled Join Table code for Create Table
+    this.hostRoomCode = this.generateFreshRoomCode(defaultRoom);
     const hostRoomCode = this.hostRoomCode;
 
     if (typeof document !== 'undefined') {
@@ -78,13 +96,13 @@ export class StartScreen {
           <!-- Game Brand Header -->
           <div class="landing-header start-screen-header">
             <div class="landing-logo-container">
-              <img src="/logo.png" alt="28 Cards-Gnanamai Logo" class="landing-logo-img start-screen-logo" />
+              <img src="${assetUrl('logo.png')}" alt="28 Cards-Gnanamai Logo" class="landing-logo-img start-screen-logo" />
               <div class="landing-logo-glow"></div>
             </div>
             <div class="landing-pill-badge">🃏 Authentic 32-Card Trick Taking</div>
-            <h1 class="landing-game-title start-screen-title">28 Cards-Gnanamai</h1>
+            <div class="landing-game-title start-screen-title" role="heading" aria-level="2">28 Cards-Gnanamai</div>
             <p class="landing-game-subtitle start-screen-subtitle">
-              Play with smart AI bots or challenge friends online in real-time
+              Play solo against smart opponents or challenge friends online in real-time
             </p>
           </div>
 
@@ -174,6 +192,20 @@ export class StartScreen {
                 </button>
               </div>
 
+              <button
+                type="button"
+                class="btn-find-players-hero"
+                id="btn-find-players-landing"
+                aria-label="Find Players for 4-player online Quick Match"
+              >
+                <span class="find-players-icon">🌐</span>
+                <span class="find-players-text">
+                  <strong>Find Players (Quick Match)</strong>
+                  <small>Match 4 online players • Randomized 2v2 teams</small>
+                </span>
+                <span class="action-card-arrow">➔</span>
+              </button>
+
               <div class="start-quick-Hub-row" aria-label="Quick Player Actions">
                 <button type="button" class="btn-hub-chip" data-hub="tutorial">🎓 Interactive Tutorial</button>
                 <button type="button" class="btn-hub-chip gold-highlight" data-hub="daily">🎁 Daily Reward</button>
@@ -182,11 +214,13 @@ export class StartScreen {
                 <button type="button" class="btn-hub-chip" data-hub="settings">⚙️ Themes &amp; Speed</button>
               </div>
 
+              ${isCrazyGamesBuild() ? '' : `
               <div class="landing-legal-links" aria-label="Legal Links" style="margin-top: 12px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 0.74rem; color: #94a3b8;">
                 <a href="${getPublicOrigin()}/privacy" target="_blank" rel="noopener noreferrer" style="color: #94a3b8; text-decoration: underline;">Privacy Policy</a>
                 <span aria-hidden="true">•</span>
                 <a href="${getPublicOrigin()}/terms" target="_blank" rel="noopener noreferrer" style="color: #94a3b8; text-decoration: underline;">Terms of Service</a>
               </div>
+              `}
             </div>
           </div>
 
@@ -209,11 +243,11 @@ export class StartScreen {
                 webkit-playsinline
                 x5-playsinline
                 preload="auto"
-                poster="/videos/28-cards-how-to-play-poster.jpg"
+                poster="${assetUrl('videos/28-cards-how-to-play-poster.jpg')}"
                 aria-label="28 Cards How to Play Tutorial Video"
               >
-                <source src="/videos/28-cards-how-to-play.mp4" type="video/mp4" />
-                <p>Your browser does not support HTML5 video. <a href="/videos/28-cards-how-to-play.mp4" download>Download the 28 Cards tutorial video</a></p>
+                <source src="${assetUrl('videos/28-cards-how-to-play.mp4')}" type="video/mp4" />
+                <p>Your browser does not support HTML5 video.</p>
               </video>
             </div>
 
@@ -307,23 +341,20 @@ export class StartScreen {
                     </label>
                     <span class="mode-select-guide-badge">Choose 1 of 2</span>
                   </div>
-                  <div class="start-mode-options" role="radiogroup" aria-label="Game Mode Options">
-                    <label class="start-mode-pill active is-selected" data-mode="SOLO">
-                      <input type="radio" name="start-mode" value="SOLO" checked />
+                  <div class="start-mode-options" aria-label="Game Mode Options">
+                    <button type="button" class="start-mode-pill active is-selected" id="btn-start-solo" data-mode="SOLO">
                       <div class="mode-icon-box mode-icon-solo">
-                        <span class="mode-emoji">🤖</span>
+                        <span class="mode-emoji">🃏</span>
                       </div>
                       <div class="mode-text">
                         <div class="mode-title-row">
-                          <span class="mode-name">Single Player vs AI</span>
-                          <span class="mode-state-tag active-tag">✓ Ready to Play</span>
+                          <span class="mode-name">Single Player</span>
+                          <span class="mode-state-tag active-tag">▶ Tap to Play</span>
                         </div>
-                        <span class="mode-hint">Instant match against 3 autonomous bots • No waiting</span>
+                        <span class="mode-hint">Instant 4-player match with Ace, Maverick &amp; Shadow • No waiting</span>
                       </div>
-                      <div class="mode-radio-indicator">
-                        <span class="mode-radio-dot"></span>
-                      </div>
-                    </label>
+                      <span class="mode-arrow">➔</span>
+                    </button>
 
                     <button type="button" class="start-mode-pill btn-open-multiplayer-action" id="btn-open-multiplayer" data-mode="MULTIPLAYER">
                       <div class="mode-icon-box mode-icon-mp">
@@ -341,26 +372,28 @@ export class StartScreen {
                   </div>
                 </div>
 
-                <!-- AI Difficulty Selector -->
-                <div class="start-field-group">
+                <!-- Difficulty Selector (Unified Block) -->
+                <div class="start-field-group start-difficulty-block">
                   <label class="start-field-label">
-                    <span class="label-icon">🧠</span> AI Difficulty Level
+                    <span class="label-icon">🧠</span> Difficulty Level
                   </label>
-                  <div class="difficulty-pill-group" role="radiogroup" aria-label="AI Difficulty">
-                    <button type="button" class="difficulty-pill-btn ${this.selectedDifficulty === 'easy' ? 'active' : ''}" data-diff="easy">🌱 Easy</button>
-                    <button type="button" class="difficulty-pill-btn ${this.selectedDifficulty === 'medium' ? 'active' : ''}" data-diff="medium">⚔️ Medium</button>
-                    <button type="button" class="difficulty-pill-btn ${this.selectedDifficulty === 'hard' ? 'active' : ''}" data-diff="hard">👑 Hard</button>
+                  <div class="difficulty-pill-group" role="radiogroup" aria-label="Difficulty Level">
+                    <button type="button" class="difficulty-pill-btn ${this.selectedDifficulty === 'easy' ? 'active' : ''}" data-diff="easy" aria-pressed="${this.selectedDifficulty === 'easy' ? 'true' : 'false'}">🌱 Easy</button>
+                    <button type="button" class="difficulty-pill-btn ${this.selectedDifficulty === 'medium' ? 'active' : ''}" data-diff="medium" aria-pressed="${this.selectedDifficulty === 'medium' ? 'true' : 'false'}">⚔️ Medium</button>
+                    <button type="button" class="difficulty-pill-btn ${this.selectedDifficulty === 'hard' ? 'active' : ''}" data-diff="hard" aria-pressed="${this.selectedDifficulty === 'hard' ? 'true' : 'false'}">👑 Hard</button>
+                  </div>
+                  <div class="difficulty-desc-hint" id="difficulty-desc-hint">
+                    ${this.selectedDifficulty === 'easy'
+        ? 'Beginner-friendly opponents with conservative bidding and simpler plays'
+        : (this.selectedDifficulty === 'hard'
+          ? 'Advanced card tracking, sharp bidding, trump pulls & partner play'
+          : 'Balanced strategy considering played cards, trumps & teamwork')}
                   </div>
                 </div>
 
-                <!-- Primary Start Game Submit Button -->
-                <button type="submit" id="btn-start-game-submit" class="btn-start-game-main" style="margin-top: clamp(4px, 0.8vh, 8px);">
-                  <span>🎮 Start Game</span>
-                </button>
-
                 <!-- Quick Special Modes: Public Matchmaking, Practice Mode & Tournament Cup -->
                 <div class="start-quick-Hub-row" style="margin-top: 8px;">
-                  <button type="button" class="btn-hub-chip gold-highlight" id="btn-start-public-match">🌐 Public Match</button>
+                  <button type="button" class="btn-hub-chip gold-highlight" id="btn-start-public-match">🌐 Find Players (Quick Match)</button>
                   <button type="button" class="btn-hub-chip" id="btn-start-practice-mode">🎓 Practice (Hints ON)</button>
                   <button type="button" class="btn-hub-chip gold-highlight" id="btn-start-tournament">🏆 Tournament Cup</button>
                 </div>
@@ -472,12 +505,19 @@ export class StartScreen {
     const videoInProgressActions = this.mountEl.querySelector('#video-in-progress-actions') as HTMLElement | null;
     const videoWrapper = this.mountEl.querySelector('#landing-video-wrapper') as HTMLElement | null;
 
+    let pendingStartTimer: ReturnType<typeof setTimeout> | null = null;
+
     // Helper: start game with transition
     const triggerStartGame = (
       overrideRoomId?: string,
       overrideMode?: 'SOLO' | 'MULTIPLAYER',
       extraOpts?: Partial<StartGameOptions>
     ) => {
+      if (pendingStartTimer) {
+        clearTimeout(pendingStartTimer);
+        pendingStartTimer = null;
+      }
+
       let name = (nameInput?.value || '').trim();
       if (!name) {
         name = 'Player';
@@ -499,8 +539,13 @@ export class StartScreen {
       const activeMode = overrideMode || this.selectedMode;
       let targetRoomId = 'solo_' + Math.random().toString(36).substring(2, 9);
       if (activeMode === 'MULTIPLAYER') {
-        const customCode = (overrideRoomId || roomInput?.value || '').trim().toUpperCase();
-        targetRoomId = customCode || this.hostRoomCode || (this.mountEl.querySelector('#mp-host-code-display')?.textContent || '').trim() || ('RM' + Math.floor(1000 + Math.random() * 9000));
+        if (extraOpts?.isCreateRoom) {
+          const joinInputCode = (roomInput?.value || '').trim().toUpperCase();
+          targetRoomId = (overrideRoomId || '').trim().toUpperCase() || this.generateFreshRoomCode(joinInputCode);
+        } else {
+          const customCode = (overrideRoomId || roomInput?.value || '').trim().toUpperCase();
+          targetRoomId = customCode || this.hostRoomCode || (this.mountEl.querySelector('#mp-host-code-display')?.textContent || '').trim() || this.generateFreshRoomCode();
+        }
       }
 
       // Smooth exit transition
@@ -512,7 +557,8 @@ export class StartScreen {
         document.documentElement.classList.remove('landing-no-scroll');
       }
 
-      setTimeout(() => {
+      pendingStartTimer = setTimeout(() => {
+        pendingStartTimer = null;
         this.onStart({
           playerName: name,
           avatar: this.selectedAvatar,
@@ -523,7 +569,8 @@ export class StartScreen {
           isPracticeMode: extraOpts?.isPracticeMode,
           isTournament: extraOpts?.isTournament,
           tournamentStage: extraOpts?.tournamentStage,
-          isPublicMatch: extraOpts?.isPublicMatch
+          isPublicMatch: extraOpts?.isPublicMatch,
+          isCreateRoom: extraOpts?.isCreateRoom
         });
       }, 180);
     };
@@ -550,16 +597,35 @@ export class StartScreen {
     });
 
     // Difficulty selector pills
+    const diffDescMap: Record<'easy' | 'medium' | 'hard', string> = {
+      easy: 'Beginner-friendly opponents with conservative bidding and simpler plays',
+      medium: 'Balanced strategy considering played cards, trumps & teamwork',
+      hard: 'Advanced card tracking, sharp bidding, trump pulls & partner play'
+    };
+    const diffDescEl = this.mountEl.querySelector('#difficulty-desc-hint') as HTMLElement | null;
     this.mountEl.querySelectorAll('.difficulty-pill-btn').forEach(btn => {
       btn.addEventListener('click', () => {
-        const diff = (btn.getAttribute('data-diff') as 'easy' | 'medium' | 'hard') || 'medium';
+        const raw = btn.getAttribute('data-diff');
+        const diff: 'easy' | 'medium' | 'hard' = raw === 'easy' || raw === 'hard' ? raw : 'medium';
         this.selectedDifficulty = diff;
-        this.mountEl.querySelectorAll('.difficulty-pill-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
+        this.mountEl.querySelectorAll('.difficulty-pill-btn').forEach(b => {
+          const isAct = b === btn;
+          b.classList.toggle('active', isAct);
+          b.setAttribute('aria-pressed', isAct ? 'true' : 'false');
+        });
+        if (diffDescEl) {
+          diffDescEl.textContent = diffDescMap[diff];
+        }
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('28_ai_difficulty', diff);
+        }
       });
     });
 
-    // Special mode buttons: Public Matchmaking, Practice Mode, Tournament Cup
+    // Special mode buttons: Quick Match (Find Players), Practice Mode, Tournament Cup
+    this.mountEl.querySelector('#btn-find-players-landing')?.addEventListener('click', () => {
+      triggerStartGame('PUBLIC_QUEUE', 'MULTIPLAYER', { isPublicMatch: true });
+    });
     this.mountEl.querySelector('#btn-start-public-match')?.addEventListener('click', () => {
       triggerStartGame('PUBLIC_QUEUE', 'MULTIPLAYER', { isPublicMatch: true });
     });
@@ -636,8 +702,12 @@ export class StartScreen {
         document.documentElement.classList.add('landing-no-scroll');
       }
       setTimeout(() => {
-        if (typeof nameInput?.focus === 'function') {
-          nameInput.focus();
+        if (typeof nameInput?.focus === 'function' && !nameInput.value.trim()) {
+          try {
+            nameInput.focus({ preventScroll: true });
+          } catch {
+            nameInput.focus();
+          }
         }
       }, 100);
     };
@@ -691,14 +761,19 @@ export class StartScreen {
 
       if (tutorialVideo) {
         tutorialVideo.currentTime = 0;
+        tutorialVideo.defaultPlaybackRate = 1.25;
+        tutorialVideo.playbackRate = 1.25;
         // User clicked "Watch How to Play" - direct user interaction permits audio playback
         tutorialVideo.muted = false;
         tutorialVideo.volume = 1.0;
         const playPromise = tutorialVideo.play();
         if (playPromise !== undefined) {
-          playPromise.catch((err) => {
+          playPromise.then(() => {
+            tutorialVideo.playbackRate = 1.25;
+          }).catch((err) => {
             console.log('Autoplay unmuted blocked by policy, trying muted:', err);
             tutorialVideo.muted = true;
+            tutorialVideo.playbackRate = 1.25;
             tutorialVideo.play().catch(() => { });
           });
         }
@@ -860,15 +935,34 @@ export class StartScreen {
       });
     });
 
-    // Mode selection & Multiplayer stage trigger
+    // Mode selection & direct launch for Single Player / Multiplayer setup
+    let lastSoloTapAt = 0;
+    const handleStartSolo = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const now = Date.now();
+      if (now - lastSoloTapAt < 400) return;
+      lastSoloTapAt = now;
+      this.selectedMode = 'SOLO';
+      modePills.forEach(p => p.classList.toggle('active', p.getAttribute('data-mode') === 'SOLO'));
+      triggerStartGame(undefined, 'SOLO');
+    };
+
+    const startSoloBtn = this.mountEl.querySelector('#btn-start-solo') as HTMLElement | null;
+    startSoloBtn?.addEventListener('click', handleStartSolo);
+    startSoloBtn?.addEventListener('touchend', handleStartSolo);
+
     modePills.forEach(pill => {
-      pill.addEventListener('click', () => {
+      pill.addEventListener('click', (e) => {
+        e.preventDefault();
         modePills.forEach(p => p.classList.remove('active'));
         pill.classList.add('active');
         const mode = pill.getAttribute('data-mode') as 'SOLO' | 'MULTIPLAYER';
         this.selectedMode = mode;
         if (mode === 'MULTIPLAYER') {
           navigateToMultiplayer();
+        } else if (mode === 'SOLO') {
+          handleStartSolo(e);
         }
       });
     });
@@ -884,11 +978,18 @@ export class StartScreen {
       navigateToSetup();
     });
 
+    let lastCreateTapAt = 0;
     const handleCreateRoomStart = (e: Event) => {
       e.preventDefault();
       e.stopPropagation();
-      const code = this.hostRoomCode || (this.mountEl.querySelector('#mp-host-code-display')?.textContent || '').trim() || ('RM' + Math.floor(1000 + Math.random() * 9000));
-      triggerStartGame(code, 'MULTIPLAYER');
+      const now = Date.now();
+      if (now - lastCreateTapAt < 400) return;
+      lastCreateTapAt = now;
+
+      const joinInputCode = (roomInput?.value || '').trim().toUpperCase();
+      const freshCode = this.generateFreshRoomCode(joinInputCode || this.hostRoomCode);
+      this.hostRoomCode = freshCode;
+      triggerStartGame(freshCode, 'MULTIPLAYER', { isCreateRoom: true });
     };
     createRoomStartBtn?.addEventListener('click', handleCreateRoomStart);
     createRoomStartBtn?.addEventListener('touchend', handleCreateRoomStart);

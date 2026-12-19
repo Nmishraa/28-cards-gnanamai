@@ -187,7 +187,12 @@ describe('28 Card Game - Game Engine & Bidding Flow', () => {
     const p4 = engine.state.biddingTurnSeat;
     engine.submitBid(p4, true);
 
-    // Bidding should now be complete and transition to TRUMP_SELECTION
+    // Bidding completes -> Opposing team gets Double opportunity in DOUBLE_CHALLENGE
+    expect(engine.state.phase).toBe('DOUBLE_CHALLENGE');
+    expect(engine.state.doubleStage).toBe('AWAITING_OPPONENT_DOUBLE');
+    // Both opposing players keep 1x -> advances cleanly to TRUMP_SELECTION
+    expect(engine.respondDoublePass(engine.state.doubleTurnSeat!)).toBe(true);
+    expect(engine.respondDoublePass(engine.state.doubleTurnSeat!)).toBe(true);
     expect(engine.state.phase).toBe('TRUMP_SELECTION');
     expect(engine.state.currentTurnSeat).toBe(firstBidder);
 
@@ -250,10 +255,9 @@ describe('28 Card Game - Game Engine & Bidding Flow', () => {
     expect(engine.submitBid(2, true)).toBe(true);
     expect(engine.state.passedSeats).toEqual([1, 3, 2]);
 
-    // 10. Bidding automatically completes! Seat 0 wins the bid at 18 with no more questions
-    expect(engine.state.phase).toBe('TRUMP_SELECTION');
+    // 10. Bidding automatically completes! Enters DOUBLE_CHALLENGE with Seat 0 winning bid at 18
+    expect(engine.state.phase).toBe('DOUBLE_CHALLENGE');
     expect(engine.state.highestBidderSeat).toBe(0);
-    expect(engine.state.currentTurnSeat).toBe(0);
     expect(engine.state.currentHighestBid).toBe(18);
   });
 
@@ -534,7 +538,7 @@ describe('28 Card Game - Responsive UI & Accessibility Rendering', () => {
 
     const engine = new GameEngine('TEST_HUD_PARENS');
     engine.startNewRound();
-    engine.state.highestBidderSeat = 2; // North (Partner)
+    engine.state.highestBidderSeat = 2; // Maverick (Partner)
     engine.state.currentHighestBid = 16;
     engine.state.phase = 'PLAYING';
 
@@ -549,10 +553,10 @@ describe('28 Card Game - Responsive UI & Accessibility Rendering', () => {
 
     tableView.render(engine.state, 0);
 
-    // Verify no double parentheses like "(North (Partner))"
-    expect(mockMount.innerHTML).not.toContain('(North (Partner))');
+    // Verify no double parentheses and creative partner name displayed
+    expect(mockMount.innerHTML).not.toContain('(Maverick (Partner))');
     expect(mockMount.innerHTML).toContain('16 pts •');
-    expect(mockMount.innerHTML).toContain('North (Partner)');
+    expect(mockMount.innerHTML).toContain('Maverick (Partner)');
   });
 
   it('verifies trick win status message uses singular point for 1 point', async () => {
@@ -641,8 +645,9 @@ describe('28 Card Game - Responsive UI & Accessibility Rendering', () => {
     expect(mockMount.innerHTML).toContain('start-screen-card');
     expect(mockMount.innerHTML).toContain('id="player-name-input"');
     expect(mockMount.innerHTML).toContain('avatar-option-btn');
-    expect(mockMount.innerHTML).toContain('id="btn-start-game-submit"');
-    expect(mockMount.innerHTML).toContain('Start Game');
+    expect(mockMount.innerHTML).toContain('id="btn-start-solo"');
+    expect(mockMount.innerHTML).toContain('Single Player');
+    expect(mockMount.innerHTML).not.toContain('id="btn-start-game-submit"');
     expect(mockMount.innerHTML).not.toContain('▶️');
     // WhatsApp & Copy Link removed from landing & Play with Friends setup page per user request (kept in Multiplayer Lobby)
     expect(mockMount.innerHTML).not.toContain('btn-landing-share-wa');
@@ -717,7 +722,7 @@ describe('28 Card Game - Responsive UI & Accessibility Rendering', () => {
     expect(mockMount.innerHTML).not.toContain('Lead a Card');
   });
 
-  it('verifies round resolve shows clearly who won, coins/XP rewards, and play another round button', async () => {
+  it('verifies round resolve shows clearly who won without coins/XP rewards and shows play another round button', async () => {
     const { TableView } = await import('../client/src/ui/table-view.js');
     const { GameEngine } = await import('../server/game-engine.js');
 
@@ -750,8 +755,9 @@ describe('28 Card Game - Responsive UI & Accessibility Rendering', () => {
 
     expect(mockMount.innerHTML).toContain('round-victory-card');
     expect(mockMount.innerHTML).toContain('VICTORY!');
-    expect(mockMount.innerHTML).toContain('Coins');
-    expect(mockMount.innerHTML).toContain('XP');
+    expect(mockMount.innerHTML).not.toContain('Coins');
+    expect(mockMount.innerHTML).not.toContain('XP');
+    expect(mockMount.innerHTML).not.toContain('Master of 28');
     expect(mockMount.innerHTML).toContain('btn-center-next-round');
     expect(mockMount.innerHTML).toContain('Play Another Round');
   });
@@ -1021,11 +1027,14 @@ describe('28 Card Game - Responsive UI & Accessibility Rendering', () => {
     expect(mockMount.innerHTML).toContain('team-us');
     expect(mockMount.innerHTML).toContain('🏆 Bid 16');
 
-    // 2. In Trick Play:
+    // 2. In Double Challenge & Trick Play:
     engine.submitBid(3, true); // West pass
     engine.submitBid(0, true); // South pass (East already passed; all other 3 players passed -> North won bid at 16)
-    expect(engine.state.phase).toBe('TRUMP_SELECTION');
+    expect(engine.state.phase).toBe('DOUBLE_CHALLENGE');
     expect(engine.state.highestBidderSeat).toBe(2);
+    expect(engine.respondDoublePass(engine.state.doubleTurnSeat!)).toBe(true);
+    expect(engine.respondDoublePass(engine.state.doubleTurnSeat!)).toBe(true);
+    expect(engine.state.phase).toBe('TRUMP_SELECTION');
 
     engine.selectTrump(2, 'HEARTS', engine.state.players[2].hand[0].id);
     expect(engine.state.phase).toBe('PLAYING');
@@ -1668,11 +1677,11 @@ describe('28 Card Game - Responsive UI & Accessibility Rendering', () => {
     rm.removeClient(fakeWsGuest);
     expect(rmEngine.state.players[2].isConnected).toBe(false);
     expect(rmEngine.state.players[2].isBot).toBe(true);
-    expect(rmEngine.state.players[2].name).toBe('North Bot');
+    expect(rmEngine.state.players[2].name).toBe('Maverick');
     expect(rmEngine.state.players[2].replacedPlayerName).toBe('GuestPlayer');
     expect(rmEngine.state.statusMessage).toContain('GuestPlayer');
     expect(rmEngine.state.statusMessage).toContain('quit');
-    expect(rmEngine.state.statusMessage).toContain('North Bot is taking over');
+    expect(rmEngine.state.statusMessage).toContain('Maverick is taking over');
     expect(rmEngine.state.statusNotification?.reason).toBe('quit');
 
     // 3. Test TableView rendering mentions bot takeover in text and shows bot tag & bot name
@@ -1686,9 +1695,10 @@ describe('28 Card Game - Responsive UI & Accessibility Rendering', () => {
 
     tableView.render(rmEngine.state, 0);
     expect(mockMount.innerHTML).toContain('GuestPlayer');
-    expect(mockMount.innerHTML).toContain('North Bot');
+    expect(mockMount.innerHTML).toContain('Maverick');
     expect(mockMount.innerHTML).toContain('player-bot-tag');
-    expect(mockMount.innerHTML).toContain('🤖 Bot');
+    expect(mockMount.innerHTML).toContain('⚡ Auto');
+    expect(mockMount.innerHTML).not.toMatch(/\bBot\b|\bAI\b/);
 
     // 4. Test TableView takeover toast function works
     let toastCreated = false;
@@ -1803,10 +1813,10 @@ describe('28 Card Game - Responsive UI & Accessibility Rendering', () => {
     tableView.setAnnouncementMode('detailed');
     tableView.render(engine.state, 0);
 
-    // Visible turn text has NO timer parenthesis: "Partner's Turn"
-    expect(mockMount.innerHTML).toContain('Partner\'s Turn<span class="seat-human-sec" style="display: none !important;">');
-    expect(mockMount.innerHTML).not.toContain('Partner\'s Turn (30s)');
-    expect(mockMount.innerHTML).not.toContain('Partner\'s Turn (5s)');
+    // Visible turn text uses partner's actual name with NO timer parenthesis
+    expect(mockMount.innerHTML).toContain("Partner Player's Turn<span class=\"seat-human-sec\" style=\"display: none !important;\">");
+    expect(mockMount.innerHTML).not.toContain("Partner Player's Turn (30s)");
+    expect(mockMount.innerHTML).not.toContain("Partner Player's Turn (5s)");
 
     // 3. Verify when a real player leaves during an active match, room-manager prompts remaining players
     const rm = new RoomManager();
@@ -1851,9 +1861,9 @@ describe('28 Card Game - Responsive UI & Accessibility Rendering', () => {
 
     expect(modalMount.innerHTML).toContain('Player Left Table');
     expect(modalMount.innerHTML).toContain('FriendPlayer');
-    expect(modalMount.innerHTML).toContain('Would you like to continue playing with a <strong>Bot replacement</strong> or <strong>stop the game</strong>?');
+    expect(modalMount.innerHTML).toContain('Would you like to continue playing with an <strong>automated replacement</strong> or <strong>stop the game</strong>?');
     expect(modalMount.innerHTML).toContain('btn-player-left-continue');
-    expect(modalMount.innerHTML).toContain('Continue with Bot');
+    expect(modalMount.innerHTML).toContain('Continue Match');
     expect(modalMount.innerHTML).toContain('btn-player-left-stop');
     expect(modalMount.innerHTML).toContain('Stop Game');
 
@@ -1877,6 +1887,9 @@ describe('28 Card Game - Responsive UI & Accessibility Rendering', () => {
     engine.submitBid(engine.state.biddingTurnSeat, true);
     engine.submitBid(engine.state.biddingTurnSeat, true);
     engine.submitBid(engine.state.biddingTurnSeat, true);
+    expect(engine.state.phase).toBe('DOUBLE_CHALLENGE');
+    engine.respondDoublePass(engine.state.doubleTurnSeat!);
+    engine.respondDoublePass(engine.state.doubleTurnSeat!);
     expect(engine.state.phase).toBe('TRUMP_SELECTION');
     const chosenCard = engine.state.players[firstBidder].hand[0];
     engine.selectTrump(firstBidder, chosenCard.suit, chosenCard.id);
@@ -1962,8 +1975,7 @@ describe('28 Card Game - Responsive UI & Accessibility Rendering', () => {
 
     tableView.render(engine.state, 0);
     expect(tableMount.innerHTML).toContain('btn-hud-prev-trick');
-    expect(tableMount.innerHTML).toContain('btn-action-prev-trick');
-    expect(tableMount.innerHTML).toContain('Previous Trick (2/8)');
+    expect(tableMount.innerHTML).not.toContain('btn-action-prev-trick');
   });
 });
 
@@ -1979,6 +1991,15 @@ describe('28 Card Game v2.0 - Premium AI, Matchmaking, Reconnection & UI Upgrade
         const seat = engine.state.biddingTurnSeat;
         const dec = BotAI.decideBid(seat, engine.state, diff);
         expect(engine.submitBid(seat, dec.isPass, dec.amount)).toBe(true);
+      }
+      expect(engine.state.phase).toBe('DOUBLE_CHALLENGE');
+      let dSafety = 0;
+      while (engine.state.phase === 'DOUBLE_CHALLENGE' && dSafety++ < 8) {
+        const dSeat = engine.state.doubleTurnSeat!;
+        const act = BotAI.decideDoubleAction(dSeat, engine.state, diff);
+        if (act === 'DOUBLE') expect(engine.callDouble(dSeat)).toBe(true);
+        else if (act === 'DOUBLE_TO_DOUBLE') expect(engine.callRedouble(dSeat)).toBe(true);
+        else expect(engine.respondDoublePass(dSeat)).toBe(true);
       }
       expect(engine.state.phase).toBe('TRUMP_SELECTION');
 
@@ -2054,6 +2075,9 @@ describe('28 Card Game v2.0 - Premium AI, Matchmaking, Reconnection & UI Upgrade
     engine.submitBid(((bidSeat + 1) % 4) as any, true);
     engine.submitBid(((bidSeat + 2) % 4) as any, true);
     engine.submitBid(((bidSeat + 3) % 4) as any, true);
+    expect(engine.state.phase).toBe('DOUBLE_CHALLENGE');
+    engine.respondDoublePass(engine.state.doubleTurnSeat!);
+    engine.respondDoublePass(engine.state.doubleTurnSeat!);
     expect(engine.state.phase).toBe('TRUMP_SELECTION');
 
     const trumpHint = BotAI.getHint(bidSeat, engine.state);
@@ -2145,7 +2169,8 @@ describe('28 Card Game v2.0 - Premium AI, Matchmaking, Reconnection & UI Upgrade
     expect(mount.innerHTML).toContain('trick-winner-ribbon');
     expect(mount.innerHTML).toContain('SEMIFINAL');
     expect(mount.innerHTML).not.toContain('emoji-bar-dock');
-    expect(mount.innerHTML).toContain('seat-role-chip');
+    expect(mount.innerHTML).not.toContain('seat-role-chip');
+    expect(mount.innerHTML).not.toMatch(/\bBot\b|\bAI\b|🤖/);
 
     // Verify new Modals render properly
     const modalMount = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] } as any;
@@ -2275,7 +2300,7 @@ describe('28 Card Game - Minimum Bid 16, Announcement Modes & Final-Turn Auto-Di
     for (let i = 0; i < 4; i++) {
       expect(engineAllPass.submitBid(engineAllPass.state.biddingTurnSeat, true)).toBe(true);
     }
-    expect(engineAllPass.state.phase).toBe('TRUMP_SELECTION');
+    expect(engineAllPass.state.phase).toBe('DOUBLE_CHALLENGE');
     expect(engineAllPass.state.currentHighestBid).toBe(16);
     expect(engineAllPass.state.highestBidderSeat).toBe(engineAllPass.state.dealerSeat);
 
@@ -2393,6 +2418,10 @@ describe('28 Card Game - Minimum Bid 16, Announcement Modes & Final-Turn Auto-Di
       for (let i = 0; i < 3; i++) {
         expect(engine.submitBid(engine.state.biddingTurnSeat, true)).toBe(true);
       }
+      expect(engine.state.phase).toBe('DOUBLE_CHALLENGE');
+      expect(engine.respondDoublePass(engine.state.doubleTurnSeat!)).toBe(true);
+      expect(engine.respondDoublePass(engine.state.doubleTurnSeat!)).toBe(true);
+      expect(engine.state.phase).toBe('TRUMP_SELECTION');
       const chosenCard = engine.state.players[bidder].hand[0];
       expect(engine.selectTrump(bidder, chosenCard.suit, chosenCard.id)).toBe(true);
 
@@ -2753,6 +2782,843 @@ describe('28 Card Game - Minimum Bid 16, Announcement Modes & Final-Turn Auto-Di
     // After cleanup timeout expires -> completely destroyed (zero abandoned ghost rooms!)
     await sleep(125);
     expect(rm.getRoom(rHb)).toBeUndefined();
+  });
+
+  it('enforces strict post-bidding Double -> Double to Double sequence and applies +/- 1, 2, and 4 heart scoring for winner and loser', async () => {
+    const { GameEngine } = await import('../server/game-engine.js');
+    const { BotAI } = await import('../server/bot-ai.js');
+    const { RoomManager } = await import('../server/room-manager.js');
+    const { TableView } = await import('../client/src/ui/table-view.js');
+    const { applyRoundToHeartCounts } = await import('../shared/rules.js');
+
+    // Helper: plays bidding + strict Double/Double-to-Double challenge sequence + trick resolve
+    const playSequentialRound = (
+      engine: InstanceType<typeof GameEngine>,
+      biddingTeam: 0 | 1,
+      roundWinnerTeam: 0 | 1,
+      opts?: { callDouble?: boolean; callDoubleToDouble?: boolean }
+    ) => {
+      if (engine.state.phase !== 'BIDDING') {
+        engine.startNewRound();
+      }
+      const bidderSeat = (biddingTeam === 0 ? 0 : 1) as 0 | 1 | 2 | 3;
+
+      // Force bidding winner cleanly via real submitBid flow
+      engine.state.biddingTurnSeat = bidderSeat;
+      engine.state.currentTurnSeat = bidderSeat;
+      expect(engine.submitBid(bidderSeat, false, 16)).toBe(true);
+      expect(engine.submitBid(engine.state.biddingTurnSeat, true)).toBe(true);
+      expect(engine.submitBid(engine.state.biddingTurnSeat, true)).toBe(true);
+      expect(engine.submitBid(engine.state.biddingTurnSeat, true)).toBe(true);
+
+      // Strictly enters DOUBLE_CHALLENGE -> AWAITING_OPPONENT_DOUBLE (defending team turn)
+      expect(engine.state.phase).toBe('DOUBLE_CHALLENGE');
+      expect(engine.state.doubleStage).toBe('AWAITING_OPPONENT_DOUBLE');
+      const oppSeat1 = engine.state.doubleTurnSeat!;
+      const oppSeat2 = ((oppSeat1 + 2) % 4) as 0 | 1 | 2 | 3;
+      expect(oppSeat1 % 2).toBe((1 - biddingTeam) % 2);
+
+      // Priority rule: Double to Double MUST be strictly blocked before defending team declares Double
+      expect(engine.callRedouble(bidderSeat)).toBe(false);
+      // Bidding team CANNOT call Double on their own bid
+      expect(engine.callDouble(bidderSeat)).toBe(false);
+
+      if (opts?.callDouble) {
+        expect(engine.callDouble(oppSeat1)).toBe(true);
+        expect(engine.state.roundMultiplier).toBe(2);
+        expect(engine.state.statusNotification?.reason).toBe('double');
+        expect(engine.state.doubleStage).toBe('AWAITING_BIDDER_REDOUBLE');
+        const bidderResp1 = engine.state.doubleTurnSeat!;
+        const bidderResp2 = ((bidderResp1 + 2) % 4) as 0 | 1 | 2 | 3;
+        expect(bidderResp1 % 2).toBe(biddingTeam % 2);
+
+        // Defending team cannot call Double to Double
+        expect(engine.callRedouble(oppSeat2)).toBe(false);
+
+        if (opts?.callDoubleToDouble) {
+          expect(engine.callRedouble(bidderResp1)).toBe(true);
+          expect(engine.state.roundMultiplier).toBe(4);
+          expect(engine.state.statusNotification?.reason).toBe('redouble');
+          expect(engine.state.phase).toBe('TRUMP_SELECTION');
+        } else {
+          expect(engine.respondDoublePass(bidderResp1)).toBe(true);
+          expect(engine.respondDoublePass(bidderResp2)).toBe(true);
+          expect(engine.state.roundMultiplier).toBe(2);
+          expect(engine.state.phase).toBe('TRUMP_SELECTION');
+        }
+      } else {
+        // Without defending team Double, Double to Double remains strictly impossible
+        expect(engine.respondDoublePass(oppSeat1)).toBe(true);
+        expect(engine.callRedouble(bidderSeat)).toBe(false);
+        expect(engine.respondDoublePass(oppSeat2)).toBe(true);
+        expect(engine.state.roundMultiplier).toBe(1);
+        expect(engine.state.phase).toBe('TRUMP_SELECTION');
+      }
+
+      const trumpCard = engine.state.players[bidderSeat].hand[0];
+      expect(engine.selectTrump(bidderSeat, trumpCard.suit, trumpCard.id)).toBe(true);
+      expect(engine.state.phase).toBe('PLAYING');
+
+      // Resolve 8 tricks result cleanly
+      engine.state.phase = 'TRICK_RESOLVE';
+      engine.state.completedTricks = new Array(8).fill({ trickNumber: 1, leadSeat: 0, cards: [], points: 0 });
+      const bidderWon = roundWinnerTeam === biddingTeam;
+      if (biddingTeam === 0) {
+        engine.state.teams[0].currentRoundPoints = bidderWon ? 18 : 12;
+        engine.state.teams[1].currentRoundPoints = bidderWon ? 10 : 16;
+      } else {
+        engine.state.teams[1].currentRoundPoints = bidderWon ? 18 : 12;
+        engine.state.teams[0].currentRoundPoints = bidderWon ? 10 : 16;
+      }
+      engine.resolveRound();
+    };
+
+    // Priority rule unit checks
+    expect(applyRoundToHeartCounts({ redHearts: 2, blackHearts: 2 }, true, 1, 1)).toMatchObject({ redHearts: 2, blackHearts: 1 });
+    expect(applyRoundToHeartCounts({ redHearts: 2, blackHearts: 2 }, false, 1, 1)).toMatchObject({ redHearts: 1, blackHearts: 2 });
+
+    // 1. Normal contract (1x): ONLY bidding team's hearts change; opposing team stays completely unchanged
+    const eng1x = new GameEngine('SEQ_1X');
+    eng1x.startNewRound();
+    playSequentialRound(eng1x, 0, 0); // Team 0 bids & wins 1x -> Team 0: +1R, Team 1: unchanged (0R, 0B)
+    expect(eng1x.state.teams[0].redHearts).toBe(1);
+    expect(eng1x.state.teams[0].blackHearts).toBe(0);
+    expect(eng1x.state.teams[1].redHearts).toBe(0);
+    expect(eng1x.state.teams[1].blackHearts).toBe(0);
+    expect(eng1x.state.roundResults[0].multiplier).toBe(1);
+    expect(eng1x.state.roundResults[0].scoredTeamId).toBe(0);
+    expect(eng1x.state.roundResults[0].scoredTeamWon).toBe(true);
+
+    // Team 0 bids & LOSES 1x -> Team 0 loses 1 Red Heart (1R -> 0R); Team 1 MUST NOT receive any hearts!
+    playSequentialRound(eng1x, 0, 1);
+    expect(eng1x.state.teams[0].redHearts).toBe(0);
+    expect(eng1x.state.teams[0].blackHearts).toBe(0);
+    expect(eng1x.state.teams[1].redHearts).toBe(0);
+    expect(eng1x.state.teams[1].blackHearts).toBe(0);
+
+    // Team 1 bids & LOSES 1x from 0 -> Team 1 gets 1 Black Heart; Team 0 stays (0R, 0B)
+    playSequentialRound(eng1x, 1, 0);
+    expect(eng1x.state.teams[1].redHearts).toBe(0);
+    expect(eng1x.state.teams[1].blackHearts).toBe(1);
+    expect(eng1x.state.teams[0].redHearts).toBe(0);
+    expect(eng1x.state.teams[0].blackHearts).toBe(0);
+
+    // 2. Double declared (2x, no Double to Double): ONLY bidding team changes (+/- 2 hearts)
+    const eng2x = new GameEngine('SEQ_2X');
+    eng2x.startNewRound();
+    playSequentialRound(eng2x, 0, 0, { callDouble: true }); // Team 0 bids & wins 2x -> Team 0: 2R, Team 1: (0,0)
+    expect(eng2x.state.teams[0].redHearts).toBe(2);
+    expect(eng2x.state.teams[0].blackHearts).toBe(0);
+    expect(eng2x.state.teams[1].redHearts).toBe(0);
+    expect(eng2x.state.teams[1].blackHearts).toBe(0);
+    // Next round: Team 0 bids & LOSES 2x -> Team 0 goes 2R -> 0R; Team 1 MUST stay (0,0)
+    playSequentialRound(eng2x, 0, 1, { callDouble: true });
+    expect(eng2x.state.teams[0].redHearts).toBe(0);
+    expect(eng2x.state.teams[0].blackHearts).toBe(0);
+    expect(eng2x.state.teams[1].redHearts).toBe(0);
+    expect(eng2x.state.teams[1].blackHearts).toBe(0);
+    // Team 1 bids & LOSES 2x -> Team 1 gets 2 Black Hearts; Team 0 stays (0,0)
+    playSequentialRound(eng2x, 1, 0, { callDouble: true });
+    expect(eng2x.state.teams[1].redHearts).toBe(0);
+    expect(eng2x.state.teams[1].blackHearts).toBe(2);
+    expect(eng2x.state.teams[0].redHearts).toBe(0);
+    expect(eng2x.state.teams[0].blackHearts).toBe(0);
+
+    // 3. Double to Double (4x): ONLY bidding team changes (+/- 4 hearts)
+    const eng4x = new GameEngine('SEQ_4X');
+    eng4x.startNewRound();
+    playSequentialRound(eng4x, 0, 0, { callDouble: true, callDoubleToDouble: true }); // Team 0 +4R, Team 1 untouched
+    expect(eng4x.state.teams[0].redHearts).toBe(4);
+    expect(eng4x.state.teams[0].blackHearts).toBe(0);
+    expect(eng4x.state.teams[1].redHearts).toBe(0);
+    expect(eng4x.state.teams[1].blackHearts).toBe(0);
+    expect(eng4x.state.roundResults[0].multiplier).toBe(4);
+
+    // Team 0 bids & LOSES 4x -> Team 0 drops from 4R to 0R (stays 0B); Team 1 stays (0,0)!
+    playSequentialRound(eng4x, 0, 1, { callDouble: true, callDoubleToDouble: true });
+    expect(eng4x.state.teams[0].redHearts).toBe(0);
+    expect(eng4x.state.teams[0].blackHearts).toBe(0);
+    expect(eng4x.state.teams[1].redHearts).toBe(0);
+    expect(eng4x.state.teams[1].blackHearts).toBe(0);
+
+    // Team 0 wins 2x (+2R), then wins 4x (+4R) -> stops immediately at 6 Red (MATCH WON), Team 1 still (0,0)
+    playSequentialRound(eng4x, 0, 0, { callDouble: true });
+    expect(eng4x.state.teams[0].redHearts).toBe(2);
+    playSequentialRound(eng4x, 0, 0, { callDouble: true, callDoubleToDouble: true });
+    expect(eng4x.state.teams[0].redHearts).toBe(6);
+    expect(eng4x.state.teams[0].blackHearts).toBe(0);
+    expect(eng4x.state.teams[1].blackHearts).toBe(0);
+    expect(eng4x.state.teams[1].redHearts).toBe(0);
+    expect(eng4x.state.phase).toBe('MATCH_OVER');
+    expect(eng4x.state.winnerTeamId).toBe(0);
+    expect(eng4x.state.loserTeamId).toBe(1);
+
+    // Losing match via 6 Black Hearts when bidding team loses 4x at 3B -> Team 1 wins match even with (0R, 0B)
+    const engLossMatch = new GameEngine('SEQ_4X_LOSS');
+    engLossMatch.startNewRound();
+    playSequentialRound(engLossMatch, 0, 1, { callDouble: true }); // Team 0 loses 2x -> 2B
+    playSequentialRound(engLossMatch, 0, 1, { callDouble: true, callDoubleToDouble: true }); // Team 0 loses 4x -> caps at 6B
+    expect(engLossMatch.state.teams[0].blackHearts).toBe(6);
+    expect(engLossMatch.state.teams[0].redHearts).toBe(0);
+    expect(engLossMatch.state.teams[1].redHearts).toBe(0);
+    expect(engLossMatch.state.teams[1].blackHearts).toBe(0);
+    expect(engLossMatch.state.phase).toBe('MATCH_OVER');
+    expect(engLossMatch.state.winnerTeamId).toBe(1);
+    expect(engLossMatch.state.loserTeamId).toBe(0);
+
+    // 4. BotAI support for Double, Double to Double & bot-game round heart scoring
+    const botEng = new GameEngine('BOT_DBL_TEST', { difficulty: 'hard' });
+    botEng.startNewRound();
+    botEng.state.highestBidderSeat = 0;
+    botEng.state.currentHighestBid = 21;
+    botEng.state.phase = 'DOUBLE_CHALLENGE';
+    botEng.state.doubleStage = 'AWAITING_OPPONENT_DOUBLE';
+    botEng.state.doubleTurnSeat = 1;
+    botEng.state.players[1].hand = [
+      { id: 'J_SPADES', suit: 'SPADES', rank: 'J', pointValue: 3, rankPower: 8 },
+      { id: 'J_HEARTS', suit: 'HEARTS', rank: 'J', pointValue: 3, rankPower: 8 },
+      { id: '9_CLUBS', suit: 'CLUBS', rank: '9', pointValue: 2, rankPower: 7 },
+      { id: 'A_DIAMONDS', suit: 'DIAMONDS', rank: 'A', pointValue: 1, rankPower: 6 }
+    ];
+    expect(BotAI.decideDoubleAction(1, botEng.state, 'hard')).toBe('DOUBLE');
+    expect(botEng.callDouble(1)).toBe(true);
+    expect(botEng.state.doubleStage).toBe('AWAITING_BIDDER_REDOUBLE');
+    botEng.state.players[0].hand = [
+      { id: 'J_DIAMONDS', suit: 'DIAMONDS', rank: 'J', pointValue: 3, rankPower: 8 },
+      { id: 'J_CLUBS', suit: 'CLUBS', rank: 'J', pointValue: 3, rankPower: 8 },
+      { id: '9_SPADES', suit: 'SPADES', rank: '9', pointValue: 2, rankPower: 7 },
+      { id: 'A_SPADES', suit: 'SPADES', rank: 'A', pointValue: 1, rankPower: 6 }
+    ];
+    botEng.state.currentHighestBid = 17;
+    expect(BotAI.decideDoubleAction(0, botEng.state, 'hard')).toBe('DOUBLE_TO_DOUBLE');
+    // Bot game where Team 1 bot (Seat 1) bids and fails 4x -> ONLY Team 1 gets Black Hearts; Human Team 0 stays (0,0)
+    playSequentialRound(botEng, 1, 0, { callDouble: true, callDoubleToDouble: true });
+    expect(botEng.state.teams[1].blackHearts).toBe(4);
+    expect(botEng.state.teams[0].redHearts).toBe(0);
+    expect(botEng.state.teams[0].blackHearts).toBe(0);
+
+    // 5. Multiplayer 4-player Team-Only Button Visibility, Challenge Acceptance/Decline & WebSocket Sync
+    const rm = new RoomManager();
+    const makeWs = () => {
+      const msgs: any[] = [];
+      return { readyState: 1, msgs, send: (d: string) => msgs.push(JSON.parse(d)) } as any;
+    };
+    const w0 = makeWs();
+    const w1 = makeWs();
+    const w2 = makeWs();
+    const w3 = makeWs();
+    rm.handleJoinRoom(w0, 'RM_SEQ_SYNC', 'P0', 0, '👑', false, { sessionId: 'sq_0' });
+    const rq2 = rm.handleJoinRoom(w1, 'RM_SEQ_SYNC', 'P2', undefined, '🤠', false, { sessionId: 'sq_2' });
+    const rq1 = rm.handleJoinRoom(w2, 'RM_SEQ_SYNC', 'P1', undefined, '🤠', false, { sessionId: 'sq_1' });
+    const rq3 = rm.handleJoinRoom(w3, 'RM_SEQ_SYNC', 'P3', undefined, '🤠', false, { sessionId: 'sq_3' });
+    rm.respondToJoinRequest(w0, rq2.requestId!, 'accept');
+    rm.respondToJoinRequest(w0, rq1.requestId!, 'accept');
+    rm.respondToJoinRequest(w0, rq3.requestId!, 'accept');
+    rm.startMatch('RM_SEQ_SYNC', 0);
+
+    const mpEng = rm.getRoom('RM_SEQ_SYNC')!;
+    // Bidding concludes with Seat 0 (Team 0) winning at 16 -> Opposing team (Seats 1 & 3) get Double challenge
+    mpEng.state.biddingTurnSeat = 0;
+    mpEng.state.currentTurnSeat = 0;
+    expect(mpEng.submitBid(0, false, 16)).toBe(true);
+    expect(mpEng.submitBid(mpEng.state.biddingTurnSeat, true)).toBe(true);
+    expect(mpEng.submitBid(mpEng.state.biddingTurnSeat, true)).toBe(true);
+    expect(mpEng.submitBid(mpEng.state.biddingTurnSeat, true)).toBe(true);
+    expect(mpEng.state.phase).toBe('DOUBLE_CHALLENGE');
+    expect(mpEng.state.doubleStage).toBe('AWAITING_OPPONENT_DOUBLE');
+
+    const renderForSeat = (seat: 0 | 1 | 2 | 3) => {
+      const m = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] } as any;
+      const tv = new TableView(m, {
+        onCardClick: () => {}, onAskTrumpClick: () => {}, onNextRoundClick: () => {}, onRestartMatchClick: () => {}, onExitClick: () => {}
+      });
+      tv.render(mpEng.state, seat);
+      return m.innerHTML;
+    };
+
+    // Stage 1: ONLY Opposing team (Seats 1 & 3) see Double button; Bidding team (Seats 0 & 2) do NOT!
+    expect(renderForSeat(1)).toContain('btn-double-declare');
+    expect(renderForSeat(3)).toContain('btn-double-declare');
+    expect(renderForSeat(0)).not.toContain('btn-double-declare');
+    expect(renderForSeat(2)).not.toContain('btn-double-declare');
+    expect(renderForSeat(0)).not.toContain('btn-redouble-declare');
+
+    // Seat 1 declines -> Seat 1 stops seeing Double button, Seat 3 STILL sees Double button!
+    expect(mpEng.respondDoublePass(1)).toBe(true);
+    expect(renderForSeat(1)).not.toContain('btn-double-declare');
+    expect(renderForSeat(3)).toContain('btn-double-declare');
+
+    // Seat 3 declares Double (2x) -> Stage 2: ONLY Bidding team (Seats 0 & 2) see Double of Double button!
+    expect(mpEng.callDouble(3)).toBe(true);
+    expect(mpEng.state.doubleStage).toBe('AWAITING_BIDDER_REDOUBLE');
+    expect(renderForSeat(0)).toContain('btn-redouble-declare');
+    expect(renderForSeat(0)).toContain('Double of Double (4×)');
+    expect(renderForSeat(2)).toContain('btn-redouble-declare');
+    expect(renderForSeat(1)).not.toContain('btn-redouble-declare');
+    expect(renderForSeat(3)).not.toContain('btn-redouble-declare');
+    expect(renderForSeat(1)).not.toContain('btn-double-declare');
+
+    // Seat 2 (Partner on bidding team) declares Double of Double (4x) -> advances to TRUMP_SELECTION!
+    expect(mpEng.callRedouble(2)).toBe(true);
+    expect(mpEng.state.phase).toBe('TRUMP_SELECTION');
+    expect(mpEng.state.roundMultiplier).toBe(4);
+    expect(mpEng.selectTrump(0, mpEng.state.players[0].hand[0].suit, mpEng.state.players[0].hand[0].id)).toBe(true);
+    mpEng.state.phase = 'TRICK_RESOLVE';
+    mpEng.state.completedTricks = new Array(8).fill({ trickNumber: 1, leadSeat: 0, cards: [], points: 0 });
+    mpEng.state.teams[0].currentRoundPoints = 18;
+    mpEng.state.teams[1].currentRoundPoints = 10;
+    mpEng.resolveRound();
+    rm.broadcastRoomState('RM_SEQ_SYNC', mpEng.state);
+
+    const latestFor = (ws: any) => ws.msgs.filter((m: any) => m.type === 'GAME_STATE').slice(-1)[0].state;
+    for (const sock of [w0, w1, w2, w3]) {
+      const st = latestFor(sock);
+      expect(st.roundMultiplier).toBe(4);
+      expect(st.teams[0].redHearts).toBe(4);
+      expect(st.teams[0].blackHearts).toBe(0);
+      expect(st.teams[1].redHearts).toBe(0);
+      expect(st.teams[1].blackHearts).toBe(0);
+    }
+
+    // Round 2 in MP: Team 0 bids 16 (Double 2x) and FAILS -> Team 0 loses 2 Red Hearts (4R -> 2R); Team 1 MUST remain (0R, 0B)!
+    playSequentialRound(mpEng, 0, 1, { callDouble: true });
+    rm.broadcastRoomState('RM_SEQ_SYNC', mpEng.state);
+    for (const sock of [w0, w1, w2, w3]) {
+      const st = latestFor(sock);
+      expect(st.teams[0].redHearts).toBe(2);
+      expect(st.teams[0].blackHearts).toBe(0);
+      expect(st.teams[1].redHearts).toBe(0);
+      expect(st.teams[1].blackHearts).toBe(0);
+    }
+
+    // Scoreboard modal immediately reflects both teams' exact heart counts and bidder-only heart delta
+    const { ModalManager } = await import('../client/src/ui/modals.js');
+    const modalMount = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] } as any;
+    const mm = new ModalManager(modalMount);
+    mm.showScoreboardModal(mpEng.state);
+    expect(modalMount.innerHTML).toContain('2/6 ❤️');
+    expect(modalMount.innerHTML).toContain('0/6 ❤️');
+    expect(modalMount.innerHTML).toContain('FAILED (-2 ❤️)');
+
+    // Single block per team: renders either Red OR Black heart track, never both tracks simultaneously
+    const { renderTeamProgressionSlotsHTML } = await import('../client/src/ui/progression-renderer.js');
+    const redHtml = renderTeamProgressionSlotsHTML(
+      { teamId: 0, name: 'Us', players: [0, 2], currentRoundPoints: 0, gamePoints: 0, roundsWon: 1, redHearts: 2, blackHearts: 0 },
+      { variant: 'hud', roundNumber: 1, animateRound: false }
+    );
+    expect(redHtml).toContain('data-heart-track="red"');
+    expect(redHtml).not.toContain('data-heart-track="black"');
+    const blackHtml = renderTeamProgressionSlotsHTML(
+      { teamId: 1, name: 'Them', players: [1, 3], currentRoundPoints: 0, gamePoints: 0, roundsWon: 0, redHearts: 0, blackHearts: 3 },
+      { variant: 'hud', roundNumber: 1, animateRound: false }
+    );
+    expect(blackHtml).toContain('data-heart-track="black"');
+    expect(blackHtml).not.toContain('data-heart-track="red"');
+
+    const mountWin = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] } as any;
+    const tvWin = new TableView(mountWin, {
+      onCardClick: () => {}, onAskTrumpClick: () => {}, onNextRoundClick: () => {}, onRestartMatchClick: () => {}, onExitClick: () => {}
+    });
+    tvWin.render(eng4x.state, 0);
+    expect(mountWin.innerHTML).toContain('MATCH WON');
+    expect(mountWin.innerHTML).toContain('4× Double of Double');
+    expect(mountWin.innerHTML).toContain('6/6');
+    expect(mountWin.innerHTML).toContain('btn-center-restart-match');
+    expect(mountWin.innerHTML).toContain('btn-center-cancel-rematch');
+    expect(mountWin.innerHTML).toContain('btn-cancel-rematch-action');
+    expect(mountWin.innerHTML).toContain('Cancel');
+  });
+
+  it('uses creative opponent names (Ace, Maverick, Shadow) without Bot/AI labels and immediately closes bidding at max bid 28', async () => {
+    const { GameEngine } = await import('../server/game-engine.js');
+    const { BotAI } = await import('../server/bot-ai.js');
+    const { TableView } = await import('../client/src/ui/table-view.js');
+    const { ModalManager } = await import('../client/src/ui/modals.js');
+    const { StartScreen } = await import('../client/src/ui/start-screen.js');
+
+    const eng = new GameEngine('MAX_28_AND_NAMES');
+    eng.startNewRound();
+
+    // 1. Creative opponent names assigned consistently
+    expect(eng.state.players[1].name).toBe('Ace');
+    expect(eng.state.players[2].name).toBe('Maverick');
+    expect(eng.state.players[3].name).toBe('Shadow');
+
+    // Verify rendered table, bidding, turn indicator, scoreboard, and landing UI never display "Bot" or "AI"
+    const ssMount = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] } as any;
+    const ss = new StartScreen(ssMount, () => {});
+    ss.render();
+    const ssVisible = ssMount.innerHTML.replace(/<!--[\s\S]*?-->/g, '');
+    expect(ssVisible).toContain('Ace, Maverick &amp; Shadow');
+    expect(ssVisible).not.toMatch(/\bBot\b|\bBots\b|\bAI\b/);
+
+    eng.state.biddingStarted = true;
+    eng.state.biddingTurnSeat = 1; // Ace's turn
+    const tvMount = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] } as any;
+    const tv = new TableView(tvMount, {
+      onCardClick: () => {}, onAskTrumpClick: () => {}, onNextRoundClick: () => {}, onRestartMatchClick: () => {}, onExitClick: () => {}
+    });
+    tv.setAnnouncementMode('detailed');
+    tv.render(eng.state, 0);
+    expect(tvMount.innerHTML).toContain('Ace');
+    expect(tvMount.innerHTML).toContain('Maverick');
+    expect(tvMount.innerHTML).toContain('Shadow');
+    expect(tvMount.innerHTML).toContain("Ace's Turn");
+    expect(tvMount.innerHTML).not.toMatch(/\bBot\b|\bAI\b|🤖/);
+
+    // 2. Reject bids >= 29 for humans and verify bots cannot bid > 28
+    expect(eng.submitBid(1, false, 29)).toBe(false);
+    expect(eng.submitBid(1, false, 30)).toBe(false);
+
+    // Placing bid 28 immediately locks bid at 28 and closes bidding (moves directly to DOUBLE_CHALLENGE)
+    expect(eng.submitBid(1, false, 28)).toBe(true);
+    expect(eng.state.currentHighestBid).toBe(28);
+    expect(eng.state.highestBidderSeat).toBe(1);
+    expect(eng.state.phase).toBe('DOUBLE_CHALLENGE');
+    expect(eng.state.doubleStage).toBe('AWAITING_OPPONENT_DOUBLE');
+
+    // No further bidding allowed once 28 is placed (human or bot)
+    expect(eng.submitBid(2, false, 29)).toBe(false);
+    expect(eng.submitBid(2, true)).toBe(false);
+    expect(BotAI.decideBid(2, eng.state, 'hard')).toEqual({ isPass: true, amount: 0 });
+
+    // Modal caps at 28
+    const modMount = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] } as any;
+    const mm = new ModalManager(modMount);
+    mm.showBiddingModal(eng.state, () => {}, () => {}, 0);
+    expect(modMount.innerHTML).not.toContain('data-bid="29"');
+
+    // Concise Double prompt: Opponent (seat 0) sees Double (2x), Bidder (seat 1) sees Double of Double (4x) after Double
+    tv.render(eng.state, 0);
+    expect(tvMount.innerHTML).toContain('Declare <strong>Double (2×)</strong>?');
+    expect(tvMount.innerHTML).toContain('btn-double-declare');
+    expect(tvMount.innerHTML).not.toContain('btn-redouble-declare');
+    tv.render(eng.state, 1);
+    expect(tvMount.innerHTML).not.toContain('btn-double-declare');
+
+    // Scoreboard displays Ace cleanly
+    eng.callDouble(0);
+    tv.render(eng.state, 1);
+    expect(tvMount.innerHTML).toContain('Declare <strong>Double of Double (4×)</strong>?');
+    expect(tvMount.innerHTML).toContain('btn-redouble-declare');
+    expect(tvMount.innerHTML).not.toContain('btn-double-declare');
+    eng.callRedouble(1);
+    const tc = eng.state.players[1].hand[0];
+    eng.selectTrump(1, tc.suit, tc.id);
+    eng.state.phase = 'TRICK_RESOLVE';
+    eng.state.completedTricks = new Array(8).fill({ trickNumber: 1, leadSeat: 0, cards: [], points: 0 });
+    eng.state.teams[1].currentRoundPoints = 28;
+    eng.state.teams[0].currentRoundPoints = 0;
+    eng.resolveRound();
+    mm.showScoreboardModal(eng.state);
+    expect(modMount.innerHTML).toContain('Ace');
+    expect(modMount.innerHTML).not.toMatch(/\bBot\b|\bAI\b/);
+
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const tableCss = fs.readFileSync(path.resolve(process.cwd(), 'twenty-eight-game/client/src/styles/table.css'), 'utf-8');
+    expect(tableCss).toContain('body[data-experience="experienced"] .double-challenge-card .bidding-side-header');
+    expect(tableCss).not.toContain('body[data-experience="experienced"] .double-challenge-card .double-turn-prompt.is-my-turn');
+  });
+
+  it('allows creating a brand-new room even when a previous room code is pre-filled or occupied', async () => {
+    const { StartScreen } = await import('../client/src/ui/start-screen.js');
+    const { RoomManager } = await import('../server/room-manager.js');
+
+    // 1. StartScreen: even when rendered with existing roomId ('RM6744'), Create Table generates fresh rooms
+    const listeners: Record<string, Function[]> = {};
+    const mockEls: Record<string, any> = {};
+    const makeEl = (id: string, val = '') => {
+      const el: any = {
+        id,
+        value: val,
+        textContent: '',
+        style: {},
+        classList: { add: () => {}, remove: () => {}, toggle: () => {} },
+        setAttribute: () => {},
+        addEventListener: (ev: string, cb: Function) => {
+          listeners[`${id}:${ev}`] = listeners[`${id}:${ev}`] || [];
+          listeners[`${id}:${ev}`].push(cb);
+        },
+        focus: () => {},
+        pause: () => {}
+      };
+      mockEls[id] = el;
+      return el;
+    };
+    ['start-screen-wrapper', 'start-game-form', 'player-name-input', 'start-room-input',
+     'btn-create-room-start', 'btn-join-room-submit', 'mp-host-code-display'].forEach((id) => makeEl(id));
+    mockEls['player-name-input'].value = 'Neha';
+    mockEls['start-room-input'].value = 'RM6744';
+
+    const mount: any = {
+      innerHTML: '',
+      querySelector: (sel: string) => sel.startsWith('#') ? (mockEls[sel.slice(1)] || null) : null,
+      querySelectorAll: () => []
+    };
+
+    const launches: any[] = [];
+    const ss = new StartScreen(mount, (opts) => launches.push(opts));
+    ss.render('RM6744');
+
+    const createClick = listeners['btn-create-room-start:click']?.[0];
+    expect(createClick).toBeDefined();
+    createClick({ preventDefault: () => {}, stopPropagation: () => {} });
+    await new Promise((r) => setTimeout(r, 220));
+
+    expect(launches.length).toBe(1);
+    expect(launches[0].isCreateRoom).toBe(true);
+    expect(launches[0].roomId).not.toBe('RM6744');
+
+    //Wait >400ms tap debounce and create another table
+    await new Promise((r) => setTimeout(r, 420));
+    createClick({ preventDefault: () => {}, stopPropagation: () => {} });
+    await new Promise((r) => setTimeout(r, 220));
+    expect(launches.length).toBe(2);
+    expect(launches[1].isCreateRoom).toBe(true);
+    expect(launches[1].roomId).not.toBe('RM6744');
+    expect(launches[1].roomId).not.toBe(launches[0].roomId);
+
+    // 2. Server RoomManager: if createRoom=true collides with active RM6744, server allocates a fresh room as Host
+    const rm = new RoomManager({ disableTimers: true });
+    const hostWs = { readyState: 1, send: () => {} } as any;
+    const secondCreateWs = { readyState: 1, send: () => {} } as any;
+
+    const first = rm.handleJoinRoom(hostWs, 'RM6744', 'Friend1', 0, '👑', false, { sessionId: 's_f1', createRoom: true });
+    expect(first.status).toBe('accepted');
+    expect(first.client?.roomId).toBe('RM6744');
+
+    const second = rm.handleJoinRoom(secondCreateWs, 'RM6744', 'Neha', undefined, '🤠', false, { sessionId: 's_neha', createRoom: true });
+    expect(second.status).toBe('accepted');
+    expect(second.client?.roomId).toBeDefined();
+    expect(second.client?.roomId).not.toBe('RM6744');
+    expect(second.client?.seat).toBe(0);
+    expect(rm.getRoom(second.client!.roomId)?.state.phase).toBe('LOBBY');
+  });
+
+  it('supports Easy, Medium, and Hard bot difficulty levels with legal rules, distinct intelligence, and HUD display', async () => {
+    const { GameEngine } = await import('../server/game-engine.js');
+    const { BotAI } = await import('../server/bot-ai.js');
+    const { getLegalMoves } = await import('../shared/rules.js');
+    const { StartScreen } = await import('../client/src/ui/start-screen.js');
+    const { TableView } = await import('../client/src/ui/table-view.js');
+
+    // 1. Setup screen renders Easy/Medium/Hard pills + description hint and propagates selected difficulty
+    const listeners: Record<string, Function[]> = {};
+    const mockEls: Record<string, any> = {};
+    const makeEl = (id: string) => {
+      const el: any = {
+        id,
+        value: id === 'player-name-input' ? 'Tester' : '',
+        textContent: '',
+        style: {},
+        classList: { add: () => {}, remove: () => {}, toggle: () => {} },
+        setAttribute: () => {},
+        addEventListener: (ev: string, cb: Function) => {
+          listeners[`${id}:${ev}`] = listeners[`${id}:${ev}`] || [];
+          listeners[`${id}:${ev}`].push(cb);
+        },
+        focus: () => {},
+        pause: () => {}
+      };
+      mockEls[id] = el;
+      return el;
+    };
+    ['start-screen-wrapper', 'start-game-form', 'player-name-input', 'start-room-input',
+     'difficulty-desc-hint', 'btn-start-game-submit'].forEach((id) => makeEl(id));
+
+    const diffButtons = (['easy', 'medium', 'hard'] as const).map((d) => ({
+      classList: { toggle: () => {}, add: () => {}, remove: () => {} },
+      setAttribute: () => {},
+      getAttribute: (k: string) => k === 'data-diff' ? d : null,
+      addEventListener: (ev: string, cb: Function) => {
+        listeners[`diff-${d}:${ev}`] = listeners[`diff-${d}:${ev}`] || [];
+        listeners[`diff-${d}:${ev}`].push(cb);
+      }
+    }));
+
+    let launched: any = null;
+    const mount: any = {
+      innerHTML: '',
+      querySelector: (sel: string) => sel.startsWith('#') ? (mockEls[sel.slice(1)] || null) : null,
+      querySelectorAll: (sel: string) => sel === '.difficulty-pill-btn' ? diffButtons : []
+    };
+    const ss = new StartScreen(mount, (opts) => { launched = opts; });
+    ss.render('SOLO_ROOM');
+    expect(mount.innerHTML).toContain('data-diff="easy"');
+    expect(mount.innerHTML).toContain('data-diff="medium"');
+    expect(mount.innerHTML).toContain('data-diff="hard"');
+    expect(mount.innerHTML).toContain('difficulty-desc-hint');
+
+    listeners['diff-hard:click'][0]();
+    expect(mockEls['difficulty-desc-hint'].textContent).toContain('card tracking');
+    listeners['btn-start-game-submit:click'][0]({ preventDefault: () => {} });
+    await new Promise((r) => setTimeout(r, 220));
+    expect(launched?.difficulty).toBe('hard');
+
+    // 2. Gameplay HUD shows selected difficulty when bots play, and hides it in 4-human multiplayer
+    const tvMount: any = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] };
+    const noop = () => {};
+    const tv = new TableView(tvMount, {
+      onCardClick: noop, onAskTrumpClick: noop, onNextRoundClick: noop,
+      onRestartMatchClick: noop, onExitClick: noop, onProceedTrumpClick: noop,
+      onNextBidClick: noop, onShowTrumpHelp: noop, onStartMatchClick: noop,
+      onStartBiddingClick: noop
+    });
+    const engHud = new GameEngine('DIFF_HUD', { mode: 'SINGLE_PLAYER', difficulty: 'hard' });
+    engHud.startNewRound();
+    tv.render(engHud.state, 0);
+    expect(tvMount.innerHTML).toContain('id="hud-difficulty-badge"');
+    expect(tvMount.innerHTML).toContain('Hard');
+
+    engHud.state.players.forEach(p => { p.isBot = false; });
+    tv.render(engHud.state, 0);
+    expect(tvMount.innerHTML).not.toContain('id="hud-difficulty-badge"');
+
+    // 3. Strategic difference tests: Bidding conservatism (Easy <= Hard), selectTrump honor preservation, Partner point feeding (Hard)
+    const testHand: any[] = [
+      { id: 'SPADES_J', suit: 'SPADES', rank: 'J', pointValue: 3, rankPower: 8 },
+      { id: 'SPADES_9', suit: 'SPADES', rank: '9', pointValue: 2, rankPower: 7 },
+      { id: 'SPADES_A', suit: 'SPADES', rank: 'A', pointValue: 1, rankPower: 6 },
+      { id: 'HEARTS_A', suit: 'HEARTS', rank: 'A', pointValue: 1, rankPower: 6 }
+    ];
+    const bidState = new GameEngine('DIFF_BID', { mode: 'SINGLE_PLAYER', difficulty: 'hard' });
+    bidState.startNewRound();
+    bidState.state.players[1].hand = [...testHand];
+    bidState.state.currentHighestBid = 19;
+    bidState.state.highestBidderSeat = 0; // opponent holds 19
+    bidState.state.biddingTurnSeat = 1;
+    const easyBid = BotAI.decideBid(1, bidState.state, 'easy');
+    const hardBid = BotAI.decideBid(1, bidState.state, 'hard');
+    expect(easyBid.isPass).toBe(true);
+    expect(hardBid.isPass).toBe(false);
+    expect(hardBid.amount).toBe(20);
+
+    const easyTrump = BotAI.selectTrump(testHand, 'easy');
+    const hardTrump = BotAI.selectTrump(testHand, 'hard');
+    expect(easyTrump.trumpCard.id).toBe('SPADES_J'); // naive first-card concealment
+    expect(hardTrump.trumpCard.id).toBe('SPADES_A'); // preserves J & 9 in hand
+
+    // Partner point feeding on 4th seat when partner is winning
+    const feedEng = new GameEngine('DIFF_FEED', { mode: 'SINGLE_PLAYER', difficulty: 'hard' });
+    feedEng.startNewRound();
+    feedEng.state.phase = 'PLAYING';
+    feedEng.state.trump = { suit: 'CLUBS', isRevealed: true, bidderSeat: 0 };
+    feedEng.state.currentTrick = {
+      trickNumber: 2,
+      leadSeat: 1,
+      leadSuit: 'HEARTS',
+      cards: [
+        { seat: 1, card: { id: 'HEARTS_7', suit: 'HEARTS', rank: '7', pointValue: 0, rankPower: 1 }, timestamp: 1 },
+        { seat: 2, card: { id: 'HEARTS_J', suit: 'HEARTS', rank: 'J', pointValue: 3, rankPower: 8 }, timestamp: 2 },
+        { seat: 3, card: { id: 'HEARTS_8', suit: 'HEARTS', rank: '8', pointValue: 0, rankPower: 2 }, timestamp: 3 }
+      ],
+      points: 3
+    };
+    feedEng.state.currentTurnSeat = 0;
+    feedEng.state.players[0].hand = [
+      { id: 'HEARTS_Q', suit: 'HEARTS', rank: 'Q', pointValue: 0, rankPower: 3 },
+      { id: 'HEARTS_10', suit: 'HEARTS', rank: '10', pointValue: 1, rankPower: 5 }
+    ];
+    const easyFeedPlay = BotAI.decideCardPlay(0, feedEng.state, 'easy');
+    const hardFeedPlay = BotAI.decideCardPlay(0, feedEng.state, 'hard');
+    expect(easyFeedPlay.card.id).toBe('HEARTS_Q');
+    expect(hardFeedPlay.card.id).toBe('HEARTS_10');
+
+    // 4. Full round simulations across Easy, Medium, and Hard enforcing legal moves, turns, Double/Redouble & exact 28-pt scoring
+    for (const diff of ['easy', 'medium', 'hard'] as const) {
+      const sim = new GameEngine(`FULL_${diff}`, { mode: 'SINGLE_PLAYER', difficulty: diff });
+      sim.startNewRound();
+      let safety = 0;
+      while (sim.state.phase !== 'ROUND_RESOLVE' && sim.state.phase !== 'MATCH_OVER' && safety++ < 120) {
+        const s = sim.state;
+        if (s.phase === 'BIDDING') {
+          const act = s.biddingTurnSeat;
+          const b = BotAI.decideBid(act, s, diff);
+          expect(sim.submitBid(act, b.isPass, b.amount)).toBe(true);
+        } else if (s.phase === 'TRUMP_SELECTION') {
+          const act = s.currentTurnSeat;
+          const t = BotAI.selectTrump(s.players[act].hand, diff);
+          expect(sim.selectTrump(act, t.trumpSuit, t.trumpCard.id)).toBe(true);
+        } else if (s.phase === 'DOUBLE_CHALLENGE') {
+          const act = s.doubleTurnSeat ?? s.currentTurnSeat;
+          const da = BotAI.decideDoubleAction(act, s, diff);
+          if (da === 'DOUBLE') expect(sim.callDouble(act)).toBe(true);
+          else if (da === 'DOUBLE_TO_DOUBLE') expect(sim.callRedouble(act)).toBe(true);
+          else expect(sim.respondDoublePass(act)).toBe(true);
+        } else if (s.phase === 'PLAYING') {
+          const act = s.currentTurnSeat;
+          const legal = getLegalMoves(s.players[act].hand, s.currentTrick, s.trump, false);
+          const play = BotAI.decideCardPlay(act, s, diff);
+          expect(play.card).toBeDefined();
+          if (!play.revealTrump) {
+            expect(legal.some(c => c.id === play.card.id)).toBe(true);
+          }
+          expect(sim.playCard(act, play.card.id, play.revealTrump)).toBe(true);
+        } else if (s.phase === 'TRICK_RESOLVE') {
+          if (s.completedTricks.length < 8) {
+            const winner = s.lastCompletedTrick!.winnerSeat!;
+            s.phase = 'PLAYING';
+            s.currentTrick = { trickNumber: s.completedTricks.length + 1, leadSeat: winner, cards: [], points: 0 };
+            s.currentTurnSeat = winner;
+          } else {
+            sim.resolveRound();
+          }
+        } else {
+          break;
+        }
+      }
+      expect(['ROUND_RESOLVE', 'MATCH_OVER']).toContain(sim.state.phase);
+      expect(sim.state.completedTricks.length).toBe(8);
+      expect(sim.state.teams[0].currentRoundPoints + sim.state.teams[1].currentRoundPoints).toBe(28);
+    }
+  });
+
+  it('implements server-authoritative Quick Match queue: 1-4/4 tracking, cancel, 5th waiting, two groups, team assignment, disconnect/reconnect & security', async () => {
+    const { RoomManager } = await import('../server/room-manager.js');
+    const { TableView } = await import('../client/src/ui/table-view.js');
+    const { StartScreen } = await import('../client/src/ui/start-screen.js');
+
+    // UI checks: StartScreen has Find Players button and TableView renders 1/4..4/4 queue screen cleanly
+    const ssMount: any = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] };
+    const ss = new StartScreen(ssMount, () => {});
+    ss.render('SOLO_ROOM');
+    expect(ssMount.innerHTML).toContain('id="btn-find-players-landing"');
+    expect(ssMount.innerHTML).toContain('Find Players (Quick Match)');
+
+    const tvMount: any = { innerHTML: '', querySelector: () => null, querySelectorAll: () => [] };
+    const noop = () => {};
+    const tv = new TableView(tvMount, {
+      onCardClick: noop, onAskTrumpClick: noop, onNextRoundClick: noop,
+      onRestartMatchClick: noop, onExitClick: noop, onProceedTrumpClick: noop,
+      onNextBidClick: noop, onShowTrumpHelp: noop, onStartMatchClick: noop,
+      onStartBiddingClick: noop
+    });
+    tv.renderQuickMatchQueueScreen({
+      count: 2,
+      maxPlayers: 4,
+      players: [
+        { name: 'Riya', avatar: '👑', joinedAt: 1 },
+        { name: 'Arjun', avatar: '🤠', joinedAt: 2 }
+      ],
+      status: 'waiting',
+      onCancel: noop
+    });
+    expect(tvMount.innerHTML).toContain('2/4');
+    expect(tvMount.innerHTML).toContain('Riya');
+    expect(tvMount.innerHTML).toContain('Arjun');
+    expect(tvMount.innerHTML).toContain('btn-cancel-quick-match');
+
+    // Server-side Queue Tests
+    const rm = new RoomManager({ disableTimers: true, quickMatchGraceMs: 5000 });
+    const makeSock = () => {
+      const msgs: any[] = [];
+      return {
+        readyState: 1,
+        msgs,
+        send: (raw: string) => { try { msgs.push(JSON.parse(raw)); } catch { /* ignore */ } }
+      } as any;
+    };
+
+    // Scenario: Duplicate session / invalid identity blocked
+    const badWs = makeSock();
+    const badRes = rm.joinMatchmakingQueue(badWs, { sessionId: '', playerName: 'NoId' });
+    expect(badRes.ok).toBe(false);
+
+    // Scenario: 2 players join & wait (1/4 -> 2/4), no bots silently added
+    const p1 = makeSock(), p2 = makeSock();
+    rm.joinMatchmakingQueue(p1, { sessionId: 'q_s1', playerName: 'P1', avatar: '👑' });
+    rm.joinMatchmakingQueue(p2, { sessionId: 'q_s2', playerName: 'P2', avatar: '🤠' });
+    expect(rm.getMatchmakingQueueSnapshot().count).toBe(2);
+    expect(p1.msgs[p1.msgs.length - 1].count).toBe(2);
+    expect(p2.msgs[p2.msgs.length - 1].players.map((x: any) => x.name)).toEqual(['P1', 'P2']);
+
+    // Duplicate queue entry for same sessionId does NOT increment count
+    rm.joinMatchmakingQueue(p1, { sessionId: 'q_s1', playerName: 'P1', avatar: '👑' });
+    expect(rm.getMatchmakingQueueSnapshot().count).toBe(2);
+
+    // Scenario: Player cancels matchmaking -> removed & remaining updated to 1/4
+    rm.leaveMatchmakingQueue(p2, true);
+    expect(rm.getMatchmakingQueueSnapshot().count).toBe(1);
+    expect(p2.msgs[p2.msgs.length - 1].status).toBe('cancelled');
+    expect(p1.msgs[p1.msgs.length - 1].count).toBe(1);
+
+    // Scenario: 5 players in queue -> 4 matched into room A (4/4), 5th remains waiting (1/4)
+    const p2b = makeSock(), p3 = makeSock(), p4 = makeSock(), p5 = makeSock();
+    rm.joinMatchmakingQueue(p2b, { sessionId: 'q_s2', playerName: 'P2', avatar: '🤠' });
+    rm.joinMatchmakingQueue(p3, { sessionId: 'q_s3', playerName: 'P3', avatar: '🦊' });
+    const matchRes = rm.joinMatchmakingQueue(p4, { sessionId: 'q_s4', playerName: 'P4', avatar: '🦁' });
+    expect(matchRes.status).toBe('matched');
+    const roomA = matchRes.roomId!;
+    expect(roomA.startsWith('QM')).toBe(true);
+
+    rm.joinMatchmakingQueue(p5, { sessionId: 'q_s5', playerName: 'P5', avatar: '🥷' });
+    expect(rm.getMatchmakingQueueSnapshot().count).toBe(1);
+    expect(rm.getMatchmakingQueueSnapshot().players[0].name).toBe('P5');
+
+    const engA = rm.getRoom(roomA)!;
+    expect(engA.state.phase).toBe('BIDDING');
+    expect(engA.state.settings.mode).toBe('QUICK_MATCH');
+    expect(engA.state.players.every(p => !p.isBot && p.isConnected)).toBe(true);
+    expect(new Set(engA.state.players.map(p => p.sessionId)).size).toBe(4);
+    expect([engA.state.players[0].team, engA.state.players[2].team]).toEqual([0, 0]);
+    expect([engA.state.players[1].team, engA.state.players[3].team]).toEqual([1, 1]);
+
+    // Check hidden cards sanitized & identical public bidding state sent to all 4
+    const welcome1 = p1.msgs.find((m: any) => m.type === 'WELCOME');
+    const welcome3 = p3.msgs.find((m: any) => m.type === 'WELCOME');
+    expect(welcome1.state.biddingTurnSeat).toBe(welcome3.state.biddingTurnSeat);
+    const otherSeat = (welcome1.seat + 1) % 4;
+    expect(welcome1.state.players[otherSeat].hand.every((c: any) => c.id.startsWith('HIDDEN_'))).toBe(true);
+
+    // Scenario: Simultaneous match prevention & unauthorized access blocked
+    const dupMatchAttempt = rm.joinMatchmakingQueue(p1, { sessionId: 'q_s1', playerName: 'P1' });
+    expect(dupMatchAttempt.ok).toBe(false);
+    const intruderWs = makeSock();
+    const intruderRes = rm.handleJoinRoom(intruderWs, roomA, 'Intruder', undefined, '🤠', false, { sessionId: 'q_intruder' });
+    expect(intruderRes.status).toBe('room_full');
+
+    // Scenario: Quick Match disconnect preserves seat (no bot takeover) and reconnect restores exact seat
+    const seatOfP1 = welcome1.seat;
+    rm.removeClient(p1, { explicit: false });
+    expect(engA.state.players[seatOfP1].isBot).toBe(false);
+    expect(engA.state.players[seatOfP1].isConnected).toBe(false);
+    expect(engA.state.players[seatOfP1].isDisconnectedGrace).toBe(true);
+
+    const p1Reconn = makeSock();
+    const reconnRes = rm.handleJoinRoom(p1Reconn, roomA, 'P1', undefined, '👑', false, { sessionId: 'q_s1' });
+    expect(reconnRes.status).toBe('accepted');
+    expect(reconnRes.client?.seat).toBe(seatOfP1);
+    expect(engA.state.players[seatOfP1].isConnected).toBe(true);
+    expect(engA.state.players[seatOfP1].isDisconnectedGrace).toBe(false);
+
+    // Scenario: Two separate groups of 4 get separate rooms (Group 2: P5 + P6, P7, P8 -> roomB !== roomA)
+    const p6 = makeSock(), p7 = makeSock(), p8 = makeSock();
+    rm.joinMatchmakingQueue(p6, { sessionId: 'q_s6', playerName: 'P6', avatar: '🐯' });
+    rm.joinMatchmakingQueue(p7, { sessionId: 'q_s7', playerName: 'P7', avatar: '🦅' });
+    const match2Res = rm.joinMatchmakingQueue(p8, { sessionId: 'q_s8', playerName: 'P8', avatar: '💎' });
+    expect(match2Res.status).toBe('matched');
+    const roomB = match2Res.roomId!;
+    expect(roomB).not.toBe(roomA);
+    expect(rm.getMatchmakingQueueSnapshot().count).toBe(0);
+
+    // Scenario: Private Multiplayer (MULTIPLAYER_ROOM) mid-game transient refresh (explicit: false) holds seat & reconnects seamlessly
+    const privHost = makeSock(), privG1 = makeSock();
+    rm.handleJoinRoom(privHost, 'MP_RELOAD_RM', 'Host', 0, '👑', false, { sessionId: 'mp_host' });
+    const reqG1 = rm.handleJoinRoom(privG1, 'MP_RELOAD_RM', 'Guest1', undefined, '🤠', false, { sessionId: 'mp_g1' });
+    rm.respondToJoinRequest(privHost, reqG1.requestId!, 'accept');
+    rm.startMatch('MP_RELOAD_RM', 0);
+    const privEng = rm.getRoom('MP_RELOAD_RM')!;
+    const g1HandBefore = privEng.state.players[2].hand.map(c => c.id);
+    rm.removeClient(privG1, { explicit: false });
+    expect(privEng.state.players[2].isDisconnectedGrace).toBe(true);
+    expect(privEng.state.players[2].isBot).toBe(false);
+    const privG1Reloaded = makeSock();
+    const g1Rec = rm.handleJoinRoom(privG1Reloaded, 'MP_RELOAD_RM', 'Guest1', undefined, '🤠', false, { sessionId: 'mp_g1' });
+    expect(g1Rec.status).toBe('accepted');
+    expect(g1Rec.client?.seat).toBe(2);
+    expect(privEng.state.players[2].isConnected).toBe(true);
+    expect(privEng.state.players[2].hand.map(c => c.id)).toEqual(g1HandBefore);
   });
 });
 

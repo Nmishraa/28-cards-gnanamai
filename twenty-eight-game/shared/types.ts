@@ -16,12 +16,25 @@ export type GamePhase =
   | 'LOBBY'
   | 'DEAL_1'
   | 'BIDDING'
+  | 'DOUBLE_CHALLENGE'
   | 'TRUMP_SELECTION'
   | 'DEAL_2'
   | 'PLAYING'
   | 'TRICK_RESOLVE'
   | 'ROUND_RESOLVE'
   | 'MATCH_OVER';
+
+export type DoubleChallengeStage =
+  | 'NONE'
+  | 'AWAITING_OPPONENT_DOUBLE'
+  | 'AWAITING_BIDDER_REDOUBLE'
+  | 'COMPLETE';
+
+export interface DoubleActionRecord {
+  seat: PlayerSeat;
+  action: 'PASS' | 'DOUBLE' | 'DOUBLE_TO_DOUBLE';
+  timestamp: number;
+}
 
 export interface Player {
   id: string;
@@ -71,13 +84,39 @@ export interface Trick {
   points: number;
 }
 
+export type BidMultiplier = 1 | 2 | 4;
+
+export interface HeartScoreState {
+  redHearts: number;   // 0 to 6
+  blackHearts: number; // 0 to 6
+}
+
+export interface TeamHeartEvent {
+  roundNumber: number;
+  multiplier: BidMultiplier;
+  wonRound: boolean;
+  stepsRequested: number;
+  stepsApplied: number;
+  redHeartsBefore: number;
+  redHeartsAfter: number;
+  blackHeartsBefore: number;
+  blackHeartsAfter: number;
+  removedRedIndices: number[];
+  addedRedIndices: number[];
+  removedBlackIndices: number[];
+  addedBlackIndices: number[];
+}
+
 export interface TeamScore {
   teamId: TeamId;
   name: string;
   players: [PlayerSeat, PlayerSeat];
   currentRoundPoints: number; // Card points collected in current round (0-28)
-  gamePoints: number;         // Match pegs/chips (target is typically +6 or -6)
+  gamePoints: number;         // Match pegs/chips (legacy + stakes tracking)
   roundsWon: number;
+  redHearts: number;          // 0 to 6 Red Hearts (6 = Match Won)
+  blackHearts: number;        // 0 to 6 Black Hearts (6 = Match Lost)
+  lastHeartEvent?: TeamHeartEvent;
 }
 
 export interface GameSettings {
@@ -138,6 +177,12 @@ export interface RoundResult {
   bidAmount: number;
   trumpSuit: Suit;
   biddingTeamId: TeamId;
+  winningTeamId?: TeamId;
+  scoredTeamId?: TeamId;
+  scoredTeamWon?: boolean;
+  multiplier?: BidMultiplier;
+  doubledBySeat?: PlayerSeat;
+  redoubledBySeat?: PlayerSeat;
   teamPoints: Record<TeamId, number>; // Points each team got in cards (out of 28)
   bidderSuccess: boolean;
   gamePointsDelta: Record<TeamId, number>;
@@ -161,7 +206,7 @@ export interface StatusNotification {
   message: string;
   type: 'info' | 'warning' | 'alert';
   seat?: PlayerSeat;
-  reason?: 'quit' | 'timeout' | 'joined';
+  reason?: 'quit' | 'timeout' | 'joined' | 'double' | 'redouble';
   timestamp: number;
 }
 
@@ -193,6 +238,13 @@ export interface GameState {
   hostSeat?: PlayerSeat;
   passedSeats?: PlayerSeat[];
   pendingJoinRequests?: PendingJoinRequest[];
+  roundMultiplier?: BidMultiplier;
+  doubledBySeat?: PlayerSeat;
+  redoubledBySeat?: PlayerSeat;
+  doubleStage?: DoubleChallengeStage;
+  doubleTurnSeat?: PlayerSeat;
+  doublePassedSeats?: PlayerSeat[];
+  doubleActionsHistory?: DoubleActionRecord[];
 
   // Trump state
   trump: TrumpInfo;
@@ -217,5 +269,22 @@ export interface GameState {
     timestamp: number;
   };
   winnerTeamId?: TeamId;
+  loserTeamId?: TeamId;
+  matchEndReason?: 'red_hearts_won' | 'black_hearts_lost';
+}
+
+export interface MatchmakingPlayerSummary {
+  name: string;
+  avatar: string;
+  joinedAt: number;
+}
+
+export interface MatchmakingStatusPayload {
+  status: 'waiting' | 'matched' | 'cancelled';
+  count: number;
+  maxPlayers: number;
+  players: MatchmakingPlayerSummary[];
+  roomId?: string;
+  message?: string;
 }
 

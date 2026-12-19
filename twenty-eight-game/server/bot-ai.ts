@@ -76,11 +76,15 @@ export class BotAI {
     state: GameState,
     difficulty: 'easy' | 'medium' | 'hard' = 'medium'
   ): { isPass: boolean; amount: number } {
+    // Maximum bid is strictly capped at 28: once reached, no player or opponent may bid higher
+    if (state.currentHighestBid >= MAX_BID) {
+      return { isPass: true, amount: 0 };
+    }
     const player = state.players[seat];
     const hand = player.hand;
     const partnerSeat = getPartnerSeat(seat);
 
-    // Evaluate suit strength (suit length + honors J/9/A/10)
+    // Evaluate suit strength & honors differently per difficulty tier
     const suitCounts: Record<Suit, number> = { SPADES: 0, HEARTS: 0, CLUBS: 0, DIAMONDS: 0 };
     const suitStrength: Record<Suit, number> = { SPADES: 0, HEARTS: 0, CLUBS: 0, DIAMONDS: 0 };
     let totalOffSuitBonus = 0;
@@ -88,10 +92,10 @@ export class BotAI {
     for (const card of hand) {
       suitCounts[card.suit]++;
       let val = 0.5;
-      if (card.rank === 'J') val = 4.5;
-      else if (card.rank === '9') val = 3.0;
-      else if (card.rank === 'A') val = 1.8;
-      else if (card.rank === '10') val = 1.2;
+      if (card.rank === 'J') val = difficulty === 'easy' ? 3.2 : (difficulty === 'hard' ? 4.8 : 4.5);
+      else if (card.rank === '9') val = difficulty === 'easy' ? 2.0 : (difficulty === 'hard' ? 3.3 : 3.0);
+      else if (card.rank === 'A') val = difficulty === 'easy' ? 1.0 : 1.8;
+      else if (card.rank === '10') val = difficulty === 'easy' ? 0.8 : 1.2;
       suitStrength[card.suit] += val;
     }
 
@@ -101,8 +105,10 @@ export class BotAI {
       const len = suitCounts[s];
       const hasJ = hand.some(c => c.suit === s && c.rank === 'J');
       const has9 = hand.some(c => c.suit === s && c.rank === '9');
-      const pairBonus = hasJ && has9 ? 2.0 : 0;
-      const lenBonus = len >= 4 ? 5.5 : len === 3 ? 3.5 : len === 2 ? 1.4 : 0;
+      const pairBonus = difficulty !== 'easy' && hasJ && has9 ? (difficulty === 'hard' ? 2.4 : 2.0) : 0;
+      const lenBonus = difficulty === 'easy'
+        ? (len >= 3 ? 2.5 : len === 2 ? 1.0 : 0)
+        : (len >= 4 ? 5.5 : len === 3 ? 3.5 : len === 2 ? 1.4 : 0);
       const score = suitStrength[s] + pairBonus + lenBonus;
       if (score > bestSuitScore) {
         bestSuitScore = score;
@@ -110,12 +116,14 @@ export class BotAI {
       }
     }
 
-    // Side-suit high honors support
-    for (const card of hand) {
-      if (card.suit !== bestSuit) {
-        if (card.rank === 'J') totalOffSuitBonus += 2.2;
-        else if (card.rank === '9') totalOffSuitBonus += 1.0;
-        else if (card.rank === 'A') totalOffSuitBonus += 0.8;
+    // Side-suit high honors support (Medium & Hard account for off-suit winners)
+    if (difficulty !== 'easy') {
+      for (const card of hand) {
+        if (card.suit !== bestSuit) {
+          if (card.rank === 'J') totalOffSuitBonus += difficulty === 'hard' ? 2.5 : 2.2;
+          else if (card.rank === '9') totalOffSuitBonus += difficulty === 'hard' ? 1.2 : 1.0;
+          else if (card.rank === 'A') totalOffSuitBonus += difficulty === 'hard' ? 1.0 : 0.8;
+        }
       }
     }
 
@@ -129,9 +137,9 @@ export class BotAI {
     else if (totalPower >= 6.8) maxSafeBid = 17;
     else if (totalPower >= 5.0) maxSafeBid = 16;
 
-    // Easy AI: plays more conservatively so beginners can win bids comfortably (never below MIN_BID)
+    // Easy AI: simpler, conservative bidding (typically caps around 16-18)
     if (difficulty === 'easy') {
-      maxSafeBid = maxSafeBid >= MIN_BID ? Math.max(MIN_BID, maxSafeBid - 2) : 0;
+      maxSafeBid = maxSafeBid >= MIN_BID ? Math.min(18, Math.max(MIN_BID, maxSafeBid - 2)) : 0;
     } else if (difficulty === 'hard') {
       // Hard AI: respects partner's existing bid unless holding a clearly stronger trump hand
       if (state.highestBidderSeat === partnerSeat && state.currentHighestBid >= MIN_BID) {
@@ -139,12 +147,12 @@ export class BotAI {
           return { isPass: true, amount: 0 };
         }
       }
-      // Slight competitive push when opponents hold a cheap bid
+      // Strong competitive push when opponents hold a cheap bid
       if (state.highestBidderSeat !== undefined && state.highestBidderSeat !== partnerSeat && maxSafeBid >= MIN_BID) {
-        maxSafeBid = Math.min(23, maxSafeBid + 1);
+        maxSafeBid = Math.min(24, maxSafeBid + 1);
       }
     } else {
-      // Medium AI: also avoids fighting partner needlessly at 17+
+      // Medium AI: avoids fighting partner needlessly at 17+
       if (state.highestBidderSeat === partnerSeat && state.currentHighestBid >= 17 && maxSafeBid < state.currentHighestBid + 2) {
         return { isPass: true, amount: 0 };
       }
@@ -163,20 +171,36 @@ export class BotAI {
    * Decide which suit to pick as trump and which card to set face-down.
    * Balances suit length + Jack/Nine trump control and conceals the weakest card of that suit.
    */
-  public static selectTrump(hand: Card[]): { trumpSuit: Suit; trumpCard: Card } {
+  public static selectTrump(
+    hand: Card[],
+    difficulty: 'easy' | 'medium' | 'hard' = 'medium'
+  ): { trumpSuit: Suit; trumpCard: Card } {
     const suitScores: Record<Suit, number> = { SPADES: 0, HEARTS: 0, CLUBS: 0, DIAMONDS: 0 };
     const suitCounts: Record<Suit, number> = { SPADES: 0, HEARTS: 0, CLUBS: 0, DIAMONDS: 0 };
 
     for (const card of hand) {
       suitCounts[card.suit]++;
-      suitScores[card.suit] += card.rankPower;
-      if (card.rank === 'J') suitScores[card.suit] += 5;
-      else if (card.rank === '9') suitScores[card.suit] += 3;
+      if (difficulty === 'easy') {
+        // Easy AI mainly looks at suit length + basic rank order without valuing J/9 combos
+        suitScores[card.suit] += card.rankPower + 2;
+      } else if (difficulty === 'hard') {
+        suitScores[card.suit] += card.rankPower;
+        if (card.rank === 'J') suitScores[card.suit] += 6;
+        else if (card.rank === '9') suitScores[card.suit] += 3.5;
+        else if (card.rank === 'A') suitScores[card.suit] += 1.5;
+      } else {
+        suitScores[card.suit] += card.rankPower;
+        if (card.rank === 'J') suitScores[card.suit] += 5;
+        else if (card.rank === '9') suitScores[card.suit] += 3;
+      }
     }
 
     for (const s of SUITS) {
       if (suitCounts[s] > 0) {
-        suitScores[s] += suitCounts[s] * 3.5;
+        const hasJ = hand.some(c => c.suit === s && c.rank === 'J');
+        const has9 = hand.some(c => c.suit === s && c.rank === '9');
+        const pairSynergy = difficulty === 'hard' && hasJ && has9 ? 3.0 : 0;
+        suitScores[s] += suitCounts[s] * (difficulty === 'easy' ? 2.5 : 3.5) + pairSynergy;
       }
     }
 
@@ -189,11 +213,12 @@ export class BotAI {
       }
     }
 
-    // Conceal the lowest-point, lowest-power card of the chosen suit so high cards (J/9) remain playable
-    const suitCards = hand
-      .filter(c => c.suit === bestSuit)
-      .sort((a, b) => a.pointValue - b.pointValue || a.rankPower - b.rankPower);
-    const chosenCard = suitCards.length > 0 ? suitCards[0] : hand[0];
+    const suitCards = hand.filter(c => c.suit === bestSuit);
+    // Easy AI picks first dealt card of best suit (may conceal a higher honor);
+    // Medium & Hard conceal strictly the lowest-point, lowest-power card so J/9 stay playable.
+    const chosenCard = difficulty === 'easy'
+      ? (suitCards[0] || hand[0])
+      : ([...suitCards].sort((a, b) => a.pointValue - b.pointValue || a.rankPower - b.rankPower)[0] || hand[0]);
 
     return {
       trumpSuit: chosenCard.suit,
@@ -237,24 +262,35 @@ export class BotAI {
     const canReveal = canAskToRevealTrump(hand, trick, trump, seat);
     if (canReveal && trick.cards.length > 0) {
       const trumpsInHand = trump.suit ? hand.filter(c => c.suit === trump.suit) : [];
-      const shouldReveal =
-        trumpsInHand.length > 0 &&
-        !partnerWinningSafely &&
-        (difficulty === 'hard'
-          ? (!partnerIsWinning && (trickPoints >= 1 || trick.cards.length >= 2)) || trickPoints >= 3
-          : trickPoints >= 1 || !partnerIsWinning);
-
-      if (shouldReveal) {
-        // Choose cheapest trump card (or boss trump if trick has >= 3 pts and opponents still to act)
+      if (trumpsInHand.length > 0 && !partnerWinningSafely) {
         trumpsInHand.sort((a, b) => a.rankPower - b.rankPower);
-        const chosenTrump =
-          difficulty === 'hard' && trickPoints >= 3 && !isFourthSeat && trumpsInHand.length > 1
-            ? trumpsInHand[trumpsInHand.length - 1]
-            : trumpsInHand[0];
-        return {
-          revealTrump: true,
-          card: chosenTrump
-        };
+        const lowestTrump = trumpsInHand[0];
+        let shouldReveal = false;
+        if (difficulty === 'easy') {
+          // Easy AI only reveals trump if partner isn't winning and trick already holds at least 2 points
+          shouldReveal = !partnerIsWinning && trickPoints >= 2;
+        } else if (difficulty === 'hard') {
+          // Hard AI avoids burning a lone high-point trump (J/9) on a 0-point early trick,
+          // and eagerly captures multi-point or late tricks.
+          const hasZeroPtTrump = lowestTrump.pointValue === 0;
+          shouldReveal = (!partnerIsWinning && (trickPoints >= 1 || (isFourthSeat && hasZeroPtTrump) || (trumpsInHand.length >= 2 && trick.cards.length >= 2)))
+            || trickPoints >= 3;
+        } else {
+          // Medium AI reveals when trick holds points or opponent is winning
+          shouldReveal = trickPoints >= 1 || !partnerIsWinning;
+        }
+
+        if (shouldReveal) {
+          // Hard AI spends high trump (or boss trump) on rich contested early tricks to prevent cheap overtrumps
+          const chosenTrump =
+            difficulty === 'hard' && trickPoints >= 3 && !isFourthSeat && trumpsInHand.length > 1
+              ? trumpsInHand[trumpsInHand.length - 1]
+              : lowestTrump;
+          return {
+            revealTrump: true,
+            card: chosenTrump
+          };
+        }
       }
     }
 
@@ -520,6 +556,65 @@ export class BotAI {
     if (zeroPt.length > 0) return zeroPt[0];
 
     return [...sloughPool].sort((a, b) => a.pointValue - b.pointValue || a.rankPower - b.rankPower)[0];
+  }
+
+  /**
+   * Decide whether a bot calls Double (when on defending team), Double to Double (when on bidding team),
+   * or Pass during the post-bidding DOUBLE_CHALLENGE phase.
+   */
+  public static decideDoubleAction(
+    seat: PlayerSeat,
+    state: GameState,
+    difficulty: 'easy' | 'medium' | 'hard' = 'medium'
+  ): 'DOUBLE' | 'DOUBLE_TO_DOUBLE' | 'PASS' {
+    const player = state.players[seat];
+    if (!player || state.phase !== 'DOUBLE_CHALLENGE') return 'PASS';
+
+    const hand = player.hand || [];
+    const handPoints = hand.reduce((sum, c) => sum + (c.pointValue || 0), 0);
+    const jacks = hand.filter(c => c.rank === 'J').length;
+    const nines = hand.filter(c => c.rank === '9').length;
+    const suitCounts: Record<Suit, number> = { SPADES: 0, HEARTS: 0, CLUBS: 0, DIAMONDS: 0 };
+    for (const c of hand) suitCounts[c.suit]++;
+    const maxSuitLen = Math.max(...Object.values(suitCounts));
+
+    if (state.doubleStage === 'AWAITING_OPPONENT_DOUBLE') {
+      const bid = state.currentHighestBid || MIN_BID;
+      if (difficulty === 'easy') {
+        return (jacks >= 2 && handPoints >= 8) ? 'DOUBLE' : 'PASS';
+      }
+      if (difficulty === 'hard') {
+        if (jacks >= 2 || (jacks >= 1 && nines >= 1 && handPoints >= 6) || (handPoints >= 7 && bid >= 18) || (handPoints >= 8 && maxSuitLen >= 3)) {
+          return 'DOUBLE';
+        }
+        return 'PASS';
+      }
+      // medium
+      if ((jacks >= 2 && handPoints >= 6) || (jacks >= 1 && handPoints >= 6 && bid >= 18) || (handPoints >= 8 && bid >= 19)) {
+        return 'DOUBLE';
+      }
+      return 'PASS';
+    }
+
+    if (state.doubleStage === 'AWAITING_BIDDER_REDOUBLE' && state.doubledBySeat !== undefined) {
+      const bid = state.currentHighestBid || MIN_BID;
+      if (difficulty === 'easy') {
+        return (jacks >= 2 && nines >= 1 && maxSuitLen >= 3 && bid <= 16) ? 'DOUBLE_TO_DOUBLE' : 'PASS';
+      }
+      if (difficulty === 'hard') {
+        if ((jacks >= 2 && (nines >= 1 || maxSuitLen >= 3)) || (handPoints >= 8 && bid <= 19) || (jacks >= 1 && nines >= 2 && bid <= 18)) {
+          return 'DOUBLE_TO_DOUBLE';
+        }
+        return 'PASS';
+      }
+      // medium
+      if ((jacks >= 2 && nines >= 1) || (handPoints >= 8 && bid <= 18)) {
+        return 'DOUBLE_TO_DOUBLE';
+      }
+      return 'PASS';
+    }
+
+    return 'PASS';
   }
 
   /**

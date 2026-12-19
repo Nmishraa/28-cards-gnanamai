@@ -1,7 +1,8 @@
-import { GameState, PlayerSeat, Card, PlayHint } from '../../../shared/types.js';
+import { GameState, PlayerSeat, Card, PlayHint, TeamId, MatchmakingPlayerSummary } from '../../../shared/types.js';
 import { renderCardHTML, renderCardBackHTML, renderTrumpIndicatorHTML } from './cards-renderer.js';
-import { canAskToRevealTrump, getLegalMoves } from '../../../shared/rules.js';
-import { SEAT_NAMES, SUIT_SYMBOLS, SUIT_COLORS, MIN_BID } from '../../../shared/constants.js';
+import { canAskToRevealTrump, getLegalMoves, getNormalizedHeartCounts, canPlayerCallDouble, canPlayerCallRedouble, canPlayerRespondDoublePass } from '../../../shared/rules.js';
+import { SEAT_NAMES, SUIT_SYMBOLS, SUIT_COLORS, MIN_BID, MAX_HEARTS_PER_TEAM } from '../../../shared/constants.js';
+import { renderTeamProgressionSlotsHTML } from './progression-renderer.js';
 import { getPublicOrigin } from '../utils/platform.js';
 import { escapeHtml } from '../utils/sanitize.js';
 
@@ -10,6 +11,7 @@ export interface TableCallbacks {
   onAskTrumpClick: () => void;
   onNextRoundClick: () => void;
   onRestartMatchClick: () => void;
+  onCancelRematch?: () => void;
   onExitClick?: () => void;
   onProceedTrumpClick?: () => void;
   onNextBidClick?: () => void;
@@ -23,6 +25,9 @@ export interface TableCallbacks {
   onNextTournamentStage?: () => void;
   onApproveJoinRequest?: (requestId: string) => void;
   onDeclineJoinRequest?: (requestId: string) => void;
+  onCallDoubleClick?: () => void;
+  onCallRedoubleClick?: () => void;
+  onDoublePassClick?: () => void;
 }
 
 export class TableView {
@@ -49,6 +54,8 @@ export class TableView {
   private lobbyAlertTimer: any = null;
   private autoFinalDiscardTimer: any = null;
   private lastAutoPlayedFinalCardKey: string = '';
+  private lastAnimatedProgressionRound: number = -1;
+  private shouldAnimateProgressionNow: boolean = false;
 
   // 30-Second Bidding countdown for Human
   private biddingCountdownTimer: any = null;
@@ -112,6 +119,19 @@ export class TableView {
       this.currentRoundNumber = roundNum;
       this.animatedTrickCardIds.clear();
     }
+    if (roundNum === 0) {
+      this.lastAnimatedProgressionRound = -1;
+    }
+    const resolvePhase = state.phase === 'ROUND_RESOLVE' || state.phase === 'MATCH_OVER';
+    const hasRoundProgressionUpdate = Boolean(
+      resolvePhase &&
+      roundNum > 0 &&
+      (state.teams[0]?.lastHeartEvent?.roundNumber === roundNum ||
+        state.teams[1]?.lastHeartEvent?.roundNumber === roundNum)
+    );
+    this.shouldAnimateProgressionNow = Boolean(
+      hasRoundProgressionUpdate && this.lastAnimatedProgressionRound !== roundNum
+    );
 
     // 30-Second Bidding countdown for human players, 5-Second Bidding countdown for bots
     // "write player's turn , like A's turn and after that onnly start timer"
@@ -234,16 +254,19 @@ export class TableView {
       ? `${state.currentHighestBid} pts • ${bidderName}`
       : `None (Min ${MIN_BID})`;
 
-    const isNorthTurn = state.phase === 'BIDDING' ? (isBiddingActive && state.biddingTurnSeat === topSeat) : state.currentTurnSeat === topSeat;
-    const isWestTurn = state.phase === 'BIDDING' ? (isBiddingActive && state.biddingTurnSeat === leftSeat) : state.currentTurnSeat === leftSeat;
-    const isEastTurn = state.phase === 'BIDDING' ? (isBiddingActive && state.biddingTurnSeat === rightSeat) : state.currentTurnSeat === rightSeat;
-    const isSouthTurn = state.phase === 'BIDDING' ? (isBiddingActive && state.biddingTurnSeat === bottomSeat) : state.currentTurnSeat === bottomSeat;
-
-    // Active player and turn detection for prominent status ticker
-    const activeSeat = state.phase === 'BIDDING' ? state.biddingTurnSeat : state.currentTurnSeat;
+    const activeSeat = state.phase === 'BIDDING'
+      ? state.biddingTurnSeat
+      : (state.phase === 'DOUBLE_CHALLENGE'
+        ? (state.doubleTurnSeat ?? state.currentTurnSeat)
+        : state.currentTurnSeat);
     const activePlayer = state.players[activeSeat];
     const isBotActive = activePlayer?.isBot;
     const isMyActiveTurn = activeSeat === mySeat;
+
+    const isNorthTurn = state.phase === 'BIDDING' ? (isBiddingActive && state.biddingTurnSeat === topSeat) : activeSeat === topSeat;
+    const isWestTurn = state.phase === 'BIDDING' ? (isBiddingActive && state.biddingTurnSeat === leftSeat) : activeSeat === leftSeat;
+    const isEastTurn = state.phase === 'BIDDING' ? (isBiddingActive && state.biddingTurnSeat === rightSeat) : activeSeat === rightSeat;
+    const isSouthTurn = state.phase === 'BIDDING' ? (isBiddingActive && state.biddingTurnSeat === bottomSeat) : activeSeat === bottomSeat;
 
     const hostSeat = state.hostSeat ?? 0;
     const isSolo = !state.roomId || state.roomId === 'SOLO_ROOM' || state.roomId.startsWith('solo') || state.settings?.mode === 'SINGLE_PLAYER';
@@ -260,14 +283,20 @@ export class TableView {
       this.currentHint = null;
     }
 
-    const diffLabel = state.settings?.difficulty === 'hard' ? 'Hard AI' : (state.settings?.difficulty === 'easy' ? 'Easy AI' : 'Med AI');
-    const getSeatRoleChip = (p: any) =>
-      p.isBot
-        ? `<span class="seat-role-chip is-ai" title="Computer AI (${diffLabel})">🤖 ${diffLabel}</span>`
-        : '';
-
     const tournamentStageBadge = state.settings?.isTournament
       ? `<span class="tournament-stage-pill">🏆 ${state.settings.tournamentStage === 3 ? 'FINAL' : (state.settings.tournamentStage === 2 ? 'SEMIFINAL' : 'QUARTERFINAL')}</span>`
+      : '';
+
+    const hasBots = state.players.some(p => p.isBot);
+    const rawDifficulty = state.settings?.difficulty;
+    const activeDifficulty: 'easy' | 'medium' | 'hard' = rawDifficulty === 'easy' || rawDifficulty === 'hard' ? rawDifficulty : 'medium';
+    const diffBadgeMap: Record<'easy' | 'medium' | 'hard', { icon: string; label: string }> = {
+      easy: { icon: '🌱', label: 'Easy' },
+      medium: { icon: '⚔️', label: 'Medium' },
+      hard: { icon: '👑', label: 'Hard' }
+    };
+    const difficultyHudBadge = hasBots
+      ? `<span class="hud-diff-pill diff-${activeDifficulty}" id="hud-difficulty-badge" title="Match Difficulty: ${diffBadgeMap[activeDifficulty].label}">${diffBadgeMap[activeDifficulty].icon} ${diffBadgeMap[activeDifficulty].label}</span>`
       : '';
 
     const trumpIndicatorMarkup = renderTrumpIndicatorHTML(state.trump.suit, state.trump.isRevealed, state.trump.card, canReveal)
@@ -276,20 +305,20 @@ export class TableView {
     const showEmojiBar = state.phase === 'PLAYING' || state.phase === 'BIDDING' || state.phase === 'TRICK_RESOLVE' || state.phase === 'ROUND_RESOLVE';
 
     this.mountEl.innerHTML = `
-      <div class="casino-table ${state.phase === 'BIDDING' ? 'phase-bidding' : ''} ${state.phase === 'LOBBY' ? 'phase-lobby' : ''}" id="game-felt-table">
+      <div class="casino-table ${state.phase === 'BIDDING' ? 'phase-bidding' : ''} ${state.phase === 'DOUBLE_CHALLENGE' ? 'phase-double' : ''} ${state.phase === 'LOBBY' ? 'phase-lobby' : ''}" id="game-felt-table">
         <!-- Top HUD: Game Points, Bidding & Trump Indicator -->
         <div class="table-top-hud">
           <div class="hud-row-top">
             <div class="hud-score-card">
               <div class="hud-team-row">
                 <span class="hud-team-name team-gold">🛡️ Us<span class="team-extra"> (${myTeamId === 0 ? 'S+N' : 'E+W'})</span>:</span>
-                <span class="hud-pts">${state.teams[myTeamId].currentRoundPoints} / 28 pts</span>
-                <span class="hud-pegs">(Match: ${state.teams[myTeamId].gamePoints >= 0 ? '+' : ''}${state.teams[myTeamId].gamePoints})</span>
+                <span class="hud-pts">${state.teams[myTeamId].currentRoundPoints}/28</span>
+                ${renderTeamProgressionSlotsHTML(state.teams[myTeamId], { variant: 'hud', roundNumber: state.roundNumber, animateRound: this.shouldAnimateProgressionNow })}
               </div>
               <div class="hud-team-row">
                 <span class="hud-team-name team-red">⚔️ Them<span class="team-extra"> (${myTeamId === 0 ? 'E+W' : 'S+N'})</span>:</span>
-                <span class="hud-pts">${state.teams[oppTeamId].currentRoundPoints} / 28 pts</span>
-                <span class="hud-pegs">(Match: ${state.teams[oppTeamId].gamePoints >= 0 ? '+' : ''}${state.teams[oppTeamId].gamePoints})</span>
+                <span class="hud-pts">${state.teams[oppTeamId].currentRoundPoints}/28</span>
+                ${renderTeamProgressionSlotsHTML(state.teams[oppTeamId], { variant: 'hud', roundNumber: state.roundNumber, animateRound: this.shouldAnimateProgressionNow })}
               </div>
             </div>
 
@@ -307,10 +336,12 @@ export class TableView {
 
           <div class="hud-row-bottom">
             <div class="hud-bid-card" id="btn-hud-bid-card" role="button" tabindex="0" title="Tap to view Round Bidding Recap in another page">
-              <span class="hud-round-label">Round ${state.roundNumber} • ${state.phase === 'BIDDING' ? 'Bidding' : `Trick ${state.currentTrick.trickNumber || 1}/8`} ${tournamentStageBadge}</span>
+              <span class="hud-round-label">Round ${state.roundNumber} • ${state.phase === 'BIDDING' ? 'Bidding' : (state.phase === 'DOUBLE_CHALLENGE' ? 'Double Check' : `Trick ${state.currentTrick.trickNumber || 1}/8`)} ${difficultyHudBadge} ${tournamentStageBadge}</span>
               <div class="hud-bid-row">
                 <span class="hud-label">Bid:</span>
                 <span class="hud-bid-val">${bidText}</span>
+                ${state.roundMultiplier === 2 ? '<span class="hud-multiplier-pill mult-2x" id="hud-multiplier-pill">⚡ 2× DOUBLE</span>' : ''}
+                ${state.roundMultiplier === 4 ? '<span class="hud-multiplier-pill mult-4x" id="hud-multiplier-pill">🔥 4× DOUBLE OF DOUBLE</span>' : ''}
               </div>
             </div>
 
@@ -342,7 +373,7 @@ export class TableView {
             <div class="north-info-col">
               <div class="north-name-line">
                 <span class="player-name">${escapeHtml(topPlayer.name)}</span>
-                ${(topPlayer.id.startsWith('usr_') && topPlayer.isBot) || !topPlayer.isConnected ? `<span class="player-bot-tag" title="${topPlayer.replacedPlayerName ? `Bot taking over for ${topPlayer.replacedPlayerName}` : 'Bot is playing for this player'}">🤖 Bot</span>` : getSeatRoleChip(topPlayer)}
+                ${(topPlayer.id.startsWith('usr_') && topPlayer.isBot) || !topPlayer.isConnected ? `<span class="player-bot-tag" title="${topPlayer.replacedPlayerName ? `Auto-playing for ${escapeHtml(topPlayer.replacedPlayerName)}` : 'Playing automatically'}">⚡ Auto</span>` : ''}
                 <span class="partner-team-pill">🛡️ Partner</span>
               </div>
               ${this.getSeatTurnBadge(topSeat, state)}
@@ -359,8 +390,7 @@ export class TableView {
             <span class="player-avatar">${leftPlayer.avatar}</span>
             ${state.dealerSeat === leftSeat ? '<span class="dealer-badge">D</span>' : ''}
           </div>
-          <div class="player-name">${escapeHtml(leftPlayer.name)}${(leftPlayer.id.startsWith('usr_') && leftPlayer.isBot) || !leftPlayer.isConnected ? ` <span class="player-bot-tag" title="${leftPlayer.replacedPlayerName ? `Bot taking over for ${escapeHtml(leftPlayer.replacedPlayerName)}` : 'Bot is playing'}">🤖 Bot</span>` : ''}</div>
-          ${!((leftPlayer.id.startsWith('usr_') && leftPlayer.isBot) || !leftPlayer.isConnected) ? `<div class="seat-role-row">${getSeatRoleChip(leftPlayer)}</div>` : ''}
+          <div class="player-name">${escapeHtml(leftPlayer.name)}${(leftPlayer.id.startsWith('usr_') && leftPlayer.isBot) || !leftPlayer.isConnected ? ` <span class="player-bot-tag" title="${leftPlayer.replacedPlayerName ? `Auto-playing for ${escapeHtml(leftPlayer.replacedPlayerName)}` : 'Playing automatically'}">⚡ Auto</span>` : ''}</div>
           <span class="them-team-pill" style="display: none !important;">⚔️ Them</span>
           ${this.getSeatTurnBadge(leftSeat, state)}
           <div class="player-hand-backs west-hand">
@@ -374,8 +404,7 @@ export class TableView {
             <span class="player-avatar">${rightPlayer.avatar}</span>
             ${state.dealerSeat === rightSeat ? '<span class="dealer-badge">D</span>' : ''}
           </div>
-          <div class="player-name">${escapeHtml(rightPlayer.name)}${(rightPlayer.id.startsWith('usr_') && rightPlayer.isBot) || !rightPlayer.isConnected ? ` <span class="player-bot-tag" title="${rightPlayer.replacedPlayerName ? `Bot taking over for ${escapeHtml(rightPlayer.replacedPlayerName)}` : 'Bot is playing'}">🤖 Bot</span>` : ''}</div>
-          ${!((rightPlayer.id.startsWith('usr_') && rightPlayer.isBot) || !rightPlayer.isConnected) ? `<div class="seat-role-row">${getSeatRoleChip(rightPlayer)}</div>` : ''}
+          <div class="player-name">${escapeHtml(rightPlayer.name)}${(rightPlayer.id.startsWith('usr_') && rightPlayer.isBot) || !rightPlayer.isConnected ? ` <span class="player-bot-tag" title="${rightPlayer.replacedPlayerName ? `Auto-playing for ${escapeHtml(rightPlayer.replacedPlayerName)}` : 'Playing automatically'}">⚡ Auto</span>` : ''}</div>
           <span class="them-team-pill" style="display: none !important;">⚔️ Them</span>
           ${this.getSeatTurnBadge(rightSeat, state)}
           <div class="player-hand-backs east-hand">
@@ -429,9 +458,21 @@ export class TableView {
               </button>
             ` : ''}
 
-            ${state.completedTricks && state.completedTricks.length > 0 && (state.phase === 'PLAYING' || state.phase === 'ROUND_RESOLVE') ? `
-              <button class="btn-action-prev-trick" id="btn-action-prev-trick" type="button" aria-label="View Previous Trick">
-                <span>🃏 Previous Trick (${state.completedTricks.length}/8)</span>
+            ${canPlayerCallDouble(state, bottomSeat) ? `
+              <button class="btn-action-multiplier btn-action-double" id="btn-action-call-double" type="button" aria-label="Declare Double (2x)">
+                <span>⚡ Double (2×)</span>
+              </button>
+            ` : ''}
+
+            ${canPlayerCallRedouble(state, bottomSeat) ? `
+              <button class="btn-action-multiplier btn-action-redouble" id="btn-action-call-redouble" type="button" aria-label="Declare Double of Double (4x)">
+                <span>🔥 Double of Double (4×)</span>
+              </button>
+            ` : ''}
+
+            ${canPlayerRespondDoublePass(state, bottomSeat) ? `
+              <button class="btn-action-multiplier btn-action-double-pass" id="btn-action-pass-double" type="button" aria-label="Pass / Accept">
+                <span>${state.doubleStage === 'AWAITING_BIDDER_REDOUBLE' ? '✓ Accept 2×' : '✓ Keep 1×'}</span>
               </button>
             ` : ''}
 
@@ -453,11 +494,17 @@ export class TableView {
                 <button class="btn-action-next-round" id="btn-restart-match-action" type="button" aria-label="Play new match">
                   <span>Play New Match</span>
                 </button>
+                <button class="btn-action-cancel-rematch" id="btn-cancel-rematch-action" type="button" aria-label="Cancel rematch">
+                  <span>Cancel</span>
+                </button>
               ` : `
                 <div class="guest-waiting-pill">
                   <span class="live-pulse-dot gold"></span>
                   <span>Waiting for host (${hostName}) to restart match...</span>
                 </div>
+                <button class="btn-action-cancel-rematch" id="btn-cancel-rematch-action" type="button" aria-label="Cancel rematch">
+                  <span>Cancel</span>
+                </button>
               `
             ) : ''}
           </div>
@@ -486,15 +533,16 @@ export class TableView {
               ${state.dealerSeat === bottomSeat ? '<span class="dealer-badge">D</span>' : ''}
             </div>
             <div class="player-name">${escapeHtml(bottomPlayer.name)} (You)</div>
-            <span class="partner-team-pill">🛡️ Partner</span>
             ${isSouthTurn && this.announcementMode === 'detailed' ? '<span class="seat-turn-pill-short">👉 Your Turn</span>' : ''}
-            <span class="card-count-badge">${myHand.length} cards</span>
           </div>
         </div>
       </div>
     `;
 
     this.attachEventListeners();
+    if (this.shouldAnimateProgressionNow) {
+      this.lastAnimatedProgressionRound = roundNum;
+    }
   }
 
   private renderTrickCards(state: GameState): string {
@@ -507,117 +555,156 @@ export class TableView {
       const hostPlayer = state.players[hostSeat];
       const hostName = hostPlayer ? hostPlayer.name : 'Host';
       const isMatchOver = state.phase === 'MATCH_OVER';
-      const lastResult = state.roundResults[state.roundResults.length - 1];
-      const isUsWinner = lastResult
-        ? lastResult.biddingTeamId === 0 ? lastResult.bidderSuccess : !lastResult.bidderSuccess
-        : (state.winnerTeamId === 0);
+      const myTeamId = (state.players[mySeat]?.team ?? 0) as TeamId;
+      const oppTeamId = (1 - myTeamId) as TeamId;
+      const myTeam = state.teams[myTeamId];
+      const oppTeam = state.teams[oppTeamId];
 
-      // Reward Calculation & Storage
-      let coinsWon = isUsWinner ? 350 : 100;
-      if (isMatchOver && isUsWinner) coinsWon += 1000;
-      let currentCoins = 1000;
-      if (typeof localStorage !== 'undefined') {
-        const stored = parseInt(localStorage.getItem('28cards_coins') || '1000', 10);
-        currentCoins = (isNaN(stored) ? 1000 : stored) + coinsWon;
-        localStorage.setItem('28cards_coins', currentCoins.toString());
-      }
+      const lastResult = state.roundResults[state.roundResults.length - 1];
+      const biddingTeamId: TeamId = lastResult ? lastResult.biddingTeamId : (oppTeamId);
+      const bidderSuccess = lastResult ? lastResult.bidderSuccess : (state.winnerTeamId === myTeamId);
+      const isRoundWinner = lastResult
+        ? (lastResult.biddingTeamId === myTeamId ? lastResult.bidderSuccess : !lastResult.bidderSuccess)
+        : (state.winnerTeamId === myTeamId);
+      const isMatchWinner = isMatchOver ? (state.winnerTeamId === myTeamId) : isRoundWinner;
+      const isUsWinner = isMatchOver ? isMatchWinner : isRoundWinner;
+
+      const winningTeamObj = state.winnerTeamId !== undefined ? state.teams[state.winnerTeamId] : oppTeam;
+      const winningTeamLabel = escapeHtml(winningTeamObj.name);
+
+      const myHearts = getNormalizedHeartCounts(myTeam);
+      const oppHearts = getNormalizedHeartCounts(oppTeam);
 
       const winnerTitle = isMatchOver
-        ? (isUsWinner ? '🏆 MATCH CHAMPION! YOU WON!' : '🛡️ MATCH OVER! Opponents Won!')
-        : (isUsWinner ? '🎉 VICTORY! Your Team Won Round!' : '🛡️ Opponents Won This Round');
+        ? (isMatchWinner
+          ? '🏆 MATCH WON! YOU WON THE MATCH!'
+          : `💔 MATCH LOST — ${winningTeamLabel} Won!`)
+        : (biddingTeamId === myTeamId
+          ? (bidderSuccess ? '🎉 VICTORY! Your Team Won Round!' : '💔 Bid Failed — Opponents Defended')
+          : (!bidderSuccess ? '🛡️ Defense Won! Opponents Failed Bid' : '⚔️ Opponents Won Their Bid'));
 
-      const pointsUs = state.teams[0].currentRoundPoints;
-      const pointsThem = state.teams[1].currentRoundPoints;
-      const matchUs = state.teams[0].gamePoints;
-      const matchThem = state.teams[1].gamePoints;
-      const targetPts = state.settings?.targetGamePoints || 6;
-      const pctUs = Math.max(0, Math.min(100, Math.round((Math.max(0, matchUs) / targetPts) * 100)));
-      const remainingUs = Math.max(0, targetPts - matchUs);
-      const momentumLine = isMatchOver
-        ? (isUsWinner ? '🔥 Unstoppable! Ready to defend your crown in a rematch?' : '⚡ Tough battle! Jump into a rematch and take the crown back!')
-        : (remainingUs === 1
-          ? `🔥 Match Point! Just 1 more point to win the match!`
-          : (isUsWinner
-            ? `🔥 Great momentum! ${remainingUs} pts to Match Victory (+${targetPts}).`
-            : (matchUs >= matchThem - 1
-              ? '⚡ Neck and neck — one strong bid flips the match!'
-              : '🎯 Fresh deal next round — a 20+ bid brings you right back!')));
+      const pointsUs = myTeam.currentRoundPoints;
+      const pointsThem = oppTeam.currentRoundPoints;
+
+      const formatHeartEventText = (teamLabel: string, ev: typeof myTeam.lastHeartEvent): string => {
+        if (!ev || ev.roundNumber !== state.roundNumber) return '';
+        const multTag = ev.multiplier === 4 ? ' (4× Double to Double)' : (ev.multiplier === 2 ? ' (2× Double)' : '');
+        const redDelta = ev.redHeartsAfter - ev.redHeartsBefore;
+        const blackDelta = ev.blackHeartsAfter - ev.blackHeartsBefore;
+        const parts: string[] = [];
+        if (redDelta > 0) parts.push(`+${redDelta} ❤️ Red`);
+        if (redDelta < 0) parts.push(`${redDelta} ❤️ Red`);
+        if (blackDelta > 0) parts.push(`+${blackDelta} 🖤 Black`);
+        if (blackDelta < 0) parts.push(`${blackDelta} 🖤 Black`);
+        const summary = parts.join(', ') || 'No change';
+        return `${teamLabel}${multTag}: ${summary}`;
+      };
+
+      let momentumLine = '';
+      if (isMatchOver) {
+        if (isMatchWinner) {
+          momentumLine = myHearts.redHearts >= MAX_HEARTS_PER_TEAM
+            ? '❤️ All 6 Red Hearts collected! MATCH WON!'
+            : `🖤 ${escapeHtml(oppTeam.name)} reached 6 Black Hearts! MATCH WON!`;
+        } else {
+          momentumLine = myHearts.blackHearts >= MAX_HEARTS_PER_TEAM
+            ? `🖤 Your team reached 6 Black Hearts. MATCH LOST!`
+            : `❤️ ${winningTeamLabel} collected all 6 Red Hearts!`;
+        }
+      } else if (myHearts.redHearts === MAX_HEARTS_PER_TEAM - 1) {
+        momentumLine = '🔥 Match Point! 1 more Red Heart ❤️ wins the match!';
+      } else if (myHearts.blackHearts === MAX_HEARTS_PER_TEAM - 1) {
+        momentumLine = '⚠️ Danger! At 5 Black Hearts 🖤 — 1 more loss ends the match!';
+      } else {
+        const myMsg = formatHeartEventText('Us', myTeam.lastHeartEvent);
+        const oppMsg = formatHeartEventText('Them', oppTeam.lastHeartEvent);
+        if (myMsg && oppMsg) {
+          momentumLine = `${myMsg} • ${oppMsg}`;
+        } else if (myMsg) {
+          momentumLine = `${myMsg} • Them: No heart change`;
+        } else if (oppMsg) {
+          momentumLine = `${oppMsg} • Us: No heart change`;
+        } else {
+          momentumLine = isRoundWinner
+            ? 'Your team won the round!'
+            : 'Opponents won the round.';
+        }
+      }
+
       const bidderName = lastResult ? state.players[lastResult.bidderSeat].name : 'Bidder';
       const bidAmount = lastResult ? lastResult.bidAmount : state.currentHighestBid;
+      const roundMult = lastResult?.multiplier ?? state.roundMultiplier ?? 1;
+      const roundMultLabel = roundMult === 4 ? '4× Double of Double' : (roundMult === 2 ? '2× Double' : '1× Normal');
+      const myTeamCode = myTeamId === 0 ? 'S+N' : 'E+W';
+      const oppTeamCode = oppTeamId === 0 ? 'S+N' : 'E+W';
 
       return `
-        <div class="round-victory-card ${isUsWinner ? 'victory' : 'defeat'}">
+        <div class="round-victory-card ${isUsWinner ? 'victory' : 'defeat'} ${isMatchOver && isMatchWinner ? 'match-celebration' : ''}">
           <div class="victory-header">
-            <span class="victory-icon">${isUsWinner ? '🏆' : '⚔️'}</span>
+            <span class="victory-icon">${isMatchOver ? (isMatchWinner ? '🏆' : '💔') : (isUsWinner ? '❤️' : '🖤')}</span>
             <h3 class="victory-title">${winnerTitle}</h3>
           </div>
 
           <div class="victory-summary-box">
             <div class="victory-bid-line">
-              Target Bid: <strong>${bidAmount} pts</strong> • ${bidderName}
+              Target Bid: <strong>${bidAmount} pts</strong> • ${escapeHtml(bidderName)} • <span class="victory-mult-badge mult-${roundMult}x">${roundMultLabel}</span>
             </div>
             <div class="victory-scores-row">
-              <div class="victory-team-pill us ${isUsWinner ? 'winner' : ''}">
-                <span class="pill-name">🛡️ Us (S+N):</span>
+              <div class="victory-team-pill us ${isRoundWinner ? 'winner' : ''}">
+                <span class="pill-name">🛡️ Us (${myTeamCode}):</span>
                 <span class="pill-pts">${pointsUs} pts</span>
               </div>
-              <div class="victory-team-pill them ${!isUsWinner ? 'winner' : ''}">
-                <span class="pill-name">⚔️ Them (E+W):</span>
+              <div class="victory-team-pill them ${!isRoundWinner ? 'winner' : ''}">
+                <span class="pill-name">⚔️ Them (${oppTeamCode}):</span>
                 <span class="pill-pts">${pointsThem} pts</span>
               </div>
             </div>
           </div>
 
-          <!-- Match Race Progress & Momentum Callout -->
-          <div class="victory-momentum-box">
-            <div class="victory-race-row">
-              <span>Race to +${targetPts}: <strong>Us ${matchUs >= 0 ? '+' : ''}${matchUs}</strong> vs <strong>Them ${matchThem >= 0 ? '+' : ''}${matchThem}</strong></span>
-              <span class="victory-race-pct">${pctUs}%</span>
+          <!-- 6 Red Hearts ❤️ & 6 Black Hearts 🖤 Independent Team Score Progression -->
+          <div class="victory-progression-board" id="victory-progression-board">
+            <div class="prog-board-team-row">
+              <div class="prog-board-team-meta">
+                <span class="prog-team-label gold">🛡️ Us (${myTeamCode})</span>
+                <span class="prog-team-tally">${myHearts.blackHearts > 0 ? `🖤 ${myHearts.blackHearts}/6` : `❤️ ${myHearts.redHearts}/6`}</span>
+              </div>
+              ${renderTeamProgressionSlotsHTML(myTeam, { variant: 'victory', roundNumber: state.roundNumber, animateRound: this.shouldAnimateProgressionNow })}
             </div>
-            <div class="victory-race-track">
-              <div class="victory-race-fill" style="width: ${pctUs}%;"></div>
+            <div class="prog-board-team-row">
+              <div class="prog-board-team-meta">
+                <span class="prog-team-label red">⚔️ Them (${oppTeamCode})</span>
+                <span class="prog-team-tally">${oppHearts.blackHearts > 0 ? `🖤 ${oppHearts.blackHearts}/6` : `❤️ ${oppHearts.redHearts}/6`}</span>
+              </div>
+              ${renderTeamProgressionSlotsHTML(oppTeam, { variant: 'victory', roundNumber: state.roundNumber, animateRound: this.shouldAnimateProgressionNow })}
             </div>
             <div class="victory-momentum-text">${momentumLine}</div>
           </div>
 
-          <!-- Rewards Box -->
-          <div class="victory-rewards-container">
-            <div class="reward-item gold">
-              <span class="reward-icon">🪙</span>
-              <div class="reward-details">
-                <span class="reward-amount">+${coinsWon} Coins</span>
-                <span class="reward-balance">Balance: ${currentCoins.toLocaleString()}</span>
-              </div>
-            </div>
-            <div class="reward-item xp">
-              <span class="reward-icon">⭐</span>
-              <div class="reward-details">
-                <span class="reward-amount">+${isUsWinner ? '150' : '50'} XP</span>
-                <span class="reward-balance">Master of 28</span>
-              </div>
-            </div>
-          </div>
-
           <!-- Action Button: Ask for another round or Tournament progression -->
           <div class="victory-actions">
-            ${isMatchOver ? (
-              isHost ? `
-                ${state.settings?.isTournament && isUsWinner && (state.settings.tournamentStage || 1) < 3 ? `
-                  <button class="btn-celebration-next" id="btn-center-next-tournament" type="button" aria-label="Advance to Next Tournament Round">
-                    <span>🏆 Advance to ${state.settings.tournamentStage === 2 ? 'Championship Final' : 'Semifinal'} →</span>
-                  </button>
-                ` : `
-                  <button class="btn-celebration-next restart" id="btn-center-restart-match" type="button" aria-label="Play New Match">
-                    <span>🔄 Rematch — Play Again</span>
-                  </button>
+            ${isMatchOver ? `
+              <div class="victory-actions-row">
+                ${isHost ? (
+                  state.settings?.isTournament && isUsWinner && (state.settings.tournamentStage || 1) < 3 ? `
+                    <button class="btn-celebration-next" id="btn-center-next-tournament" type="button" aria-label="Advance to Next Tournament Round">
+                      <span>🏆 Advance to ${state.settings.tournamentStage === 2 ? 'Championship Final' : 'Semifinal'} →</span>
+                    </button>
+                  ` : `
+                    <button class="btn-celebration-next restart" id="btn-center-restart-match" type="button" aria-label="Play New Match">
+                      <span>🔄 Rematch — Play Again</span>
+                    </button>
+                  `
+                ) : `
+                  <div class="lobby-guest-waiting-box">
+                    <span class="live-pulse-dot gold"></span>
+                    <span>Waiting for host (<strong>${hostName}</strong>) to start rematch...</span>
+                  </div>
                 `}
-              ` : `
-                <div class="lobby-guest-waiting-box">
-                  <span class="live-pulse-dot gold"></span>
-                  <span>Waiting for host (<strong>${hostName}</strong>) to start rematch...</span>
-                </div>
-              `
-            ) : (
+                <button class="btn-celebration-cancel" id="btn-center-cancel-rematch" type="button" aria-label="Cancel">
+                  <span>Cancel</span>
+                </button>
+              </div>
+            ` : (
               isHost ? `
                 <button class="btn-celebration-next" id="btn-center-next-round" type="button" aria-label="Start Next Round">
                   <span>Play Another Round (Round ${state.roundNumber + 1})</span>
@@ -657,6 +744,10 @@ export class TableView {
     if (state.phase === 'BIDDING') {
       // Center felt is the visual centerpiece: render concise bidding card in the center
       return this.renderBiddingWidget(state, this.lastSeat);
+    }
+
+    if (state.phase === 'DOUBLE_CHALLENGE') {
+      return this.renderDoubleChallengeWidget(state, this.lastSeat);
     }
 
     if (state.phase === 'TRUMP_SELECTION') {
@@ -746,14 +837,9 @@ export class TableView {
       };
       const posClass = seatPositions[pc.seat];
       const player = state.players[pc.seat];
-      let playerName = player.name;
-      if (pc.seat === topSeat) {
-        playerName = 'Partner';
-      } else if (pc.seat === leftSeat) {
-        playerName = player.isBot || playerName.includes('West') ? 'West' : (playerName.length > 6 ? playerName.slice(0, 5) : playerName);
-      } else if (pc.seat === rightSeat) {
-        playerName = player.isBot || playerName.includes('East') ? 'East' : (playerName.length > 6 ? playerName.slice(0, 5) : playerName);
-      }
+      let playerName = pc.seat === bottomSeat
+        ? 'You'
+        : (player.name.length > 9 ? player.name.slice(0, 8) : player.name);
       const isUs = pc.seat === bottomSeat || pc.seat === topSeat;
       const teamClass = isUs ? 'team-us' : 'team-them';
 
@@ -897,7 +983,7 @@ export class TableView {
                   <div class="lobby-roster-role">${roleLabel}</div>
                 </div>
                 <div class="lobby-roster-status ${isOccupied ? 'ready' : (isGrace ? 'reconnecting' : 'waiting')}">
-                  ${isOccupied ? '✓ Ready' : (isGrace ? '⏳ Reconnecting...' : 'Bot fallback')}
+                  ${isOccupied ? '✓ Ready' : (isGrace ? '⏳ Reconnecting...' : 'Open Seat')}
                 </div>
               </div>
             `;
@@ -922,7 +1008,7 @@ export class TableView {
             <button type="button" class="btn-start-game-main btn-lobby-start-action" id="btn-lobby-start-action">
               <span>🎮 Start Game</span>
             </button>
-            <p class="lobby-host-hint">You shared the link! You can start the game now with bots filling any open seats, or wait for friends.</p>
+            <p class="lobby-host-hint">You shared the link! You can start the game now (open seats fill automatically), or wait for friends.</p>
           ` : `
             <div class="lobby-guest-waiting-box">
               <span class="live-pulse-dot gold"></span>
@@ -931,6 +1017,59 @@ export class TableView {
             <p class="lobby-guest-hint">The game will start automatically as soon as the host clicks Start Game.</p>
           `}
         </div>
+      </div>
+    `;
+  }
+
+  /**
+   * Renders the strict post-bidding Double -> Double to Double challenge card in the center felt.
+   */
+  private renderDoubleChallengeWidget(state: GameState, mySeat: PlayerSeat): string {
+    const turnSeat = state.doubleTurnSeat ?? state.currentTurnSeat;
+    const turnPlayer = state.players[turnSeat];
+    const canDoubleNow = canPlayerCallDouble(state, mySeat);
+    const canRedoubleNow = canPlayerCallRedouble(state, mySeat);
+    const canPassNow = canPlayerRespondDoublePass(state, mySeat);
+    const isMyTeamEligible = canDoubleNow || canRedoubleNow || canPassNow;
+    const isAwaitingRedouble = state.doubleStage === 'AWAITING_BIDDER_REDOUBLE';
+    const doubledBy = state.doubledBySeat !== undefined ? state.players[state.doubledBySeat] : null;
+
+    const highestBidder = state.highestBidderSeat !== undefined ? state.players[state.highestBidderSeat] : null;
+    const bidderName = highestBidder
+      ? (highestBidder.seat === mySeat ? 'You' : escapeHtml(highestBidder.name))
+      : 'Opponents';
+    const doubledByName = doubledBy
+      ? (doubledBy.seat === mySeat ? 'You' : escapeHtml(doubledBy.name))
+      : 'Opponent';
+
+    const promptMsg = isMyTeamEligible
+      ? (isAwaitingRedouble
+        ? `${doubledByName} declared <strong>Double (2×)</strong> — Declare <strong>Double of Double (4×)</strong>?`
+        : `${bidderName} bid <strong>${state.currentHighestBid} pts</strong> — Declare <strong>Double (2×)</strong>?`)
+      : `Waiting for <strong>${escapeHtml(turnPlayer?.name || 'Player')}</strong> to declare...`;
+
+    return `
+      <div class="bidding-side-card bidding-center-card double-challenge-card ${isAwaitingRedouble ? 'stage-redouble' : 'stage-double'}" id="double-challenge-widget">
+        <div class="bidding-side-header">
+          <span class="bidding-phase-badge">${isAwaitingRedouble ? '🔥 Double of Double?' : '⚡ Double?'}</span>
+          <span class="bidding-side-timer-pill">${isAwaitingRedouble ? '2× Double' : `Bid ${state.currentHighestBid}`}</span>
+        </div>
+
+        <div class="double-turn-prompt ${isMyTeamEligible ? 'is-my-turn' : ''}">
+          ${promptMsg}
+        </div>
+
+        ${isMyTeamEligible ? `
+          <div class="double-actions-row">
+            ${!isAwaitingRedouble ? `
+              <button type="button" class="btn-action-multiplier btn-action-double-pass" id="btn-double-pass">✓ Pass</button>
+              <button type="button" class="btn-action-multiplier btn-action-double" id="btn-double-declare">⚡ Double (2×)</button>
+            ` : `
+              <button type="button" class="btn-action-multiplier btn-action-double-pass" id="btn-double-pass">✓ Accept (2×)</button>
+              <button type="button" class="btn-action-multiplier btn-action-redouble" id="btn-redouble-declare">🔥 Double of Double (4×)</button>
+            `}
+          </div>
+        ` : ''}
       </div>
     `;
   }
@@ -1011,9 +1150,9 @@ export class TableView {
 
     const isLeaderUs = highestBidder && (highestBidder.seat === 0 || highestBidder.seat === 2);
     const leaderTeamClass = highestBidder ? (isLeaderUs ? 'team-us' : 'team-them') : '';
-    const leaderDisplayName = highestBidder ? (highestBidder.seat === 2 ? 'Partner' : (highestBidder.seat === 0 ? 'You' : highestBidder.name)) : '';
-    const currentBidderDisplayName = currentBidder.seat === 2 ? 'Partner' : (currentBidder.seat === 0 ? 'You' : currentBidder.name);
-    const turnOwnerName = currentBidder.seat === mySeat ? 'Your' : (currentBidder.seat === 2 ? 'Partner\'s' : `${currentBidder.name}'s`);
+    const leaderDisplayName = highestBidder ? (highestBidder.seat === mySeat ? 'You' : highestBidder.name) : '';
+    const currentBidderDisplayName = currentBidder.seat === mySeat ? 'You' : currentBidder.name;
+    const turnOwnerName = currentBidder.seat === mySeat ? 'Your' : `${currentBidder.name}'s`;
     const isPartnerTurn = currentBidder.seat === 2;
     const isUsTurn = isMyTurn || isPartnerTurn;
     const turnStateClass = isMyTurn ? 'is-my-turn' : (isPartnerTurn ? 'is-partner-thinking' : 'is-bot-thinking');
@@ -1030,15 +1169,15 @@ export class TableView {
     if (state.biddingTurnSeat === topSeat) {
       directionArrow = '⬆️';
       directionClass = 'up';
-      directionText = 'Partner Bidding';
+      directionText = `${state.players[topSeat].name} Bidding`;
     } else if (state.biddingTurnSeat === rightSeat) {
       directionArrow = '➡️';
       directionClass = 'right';
-      directionText = 'East Bidding';
+      directionText = `${state.players[rightSeat].name} Bidding`;
     } else if (state.biddingTurnSeat === leftSeat) {
       directionArrow = '⬅️';
       directionClass = 'left';
-      directionText = 'West Bidding';
+      directionText = `${state.players[leftSeat].name} Bidding`;
     }
 
     const nextBidTarget = state.currentHighestBid > 0 ? (state.currentHighestBid + 1) : MIN_BID;
@@ -1110,18 +1249,11 @@ export class TableView {
           </div>
         ` : `
           <div class="bidding-actions-row bot-thinking-actions-row">
-            <div class="bidding-timer-bar-track" aria-hidden="true" title="Bot thinking countdown">
+            <div class="bidding-timer-bar-track" aria-hidden="true" title="Turn countdown">
               <div class="bidding-timer-bar-fill bot-thinking-bar" id="bot-bidding-timer-bar-fill" style="width: ${(this.botBiddingSeconds / 5) * 100}%;"></div>
             </div>
           </div>
         `)}
-
-        <!-- Link to view Bidding Recap in another page -->
-        <div class="bidding-recap-pill-row">
-          <button class="btn-bidding-recap-link" id="btn-bidding-view-recap" type="button" title="View Round Bidding Recap in another page">
-            <span>📜 View Bidding Recap</span>
-          </button>
-        </div>
       </div>
     `;
   }
@@ -1369,6 +1501,18 @@ export class TableView {
       });
     });
 
+    // Cancel rematch click (exits cleanly back to main menu / home screen)
+    const cancelRematchBtns = this.mountEl.querySelectorAll('#btn-center-cancel-rematch, #btn-cancel-rematch-action');
+    cancelRematchBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (this.callbacks.onCancelRematch) {
+          this.callbacks.onCancelRematch();
+        } else {
+          this.callbacks.onExitClick?.();
+        }
+      });
+    });
+
     // Advance tournament stage click
     const nextTournamentBtn = this.mountEl.querySelector('#btn-center-next-tournament');
     if (nextTournamentBtn) {
@@ -1522,6 +1666,24 @@ export class TableView {
       btnNextBid.addEventListener('click', handleNextClick);
       btnNextBid.addEventListener('touchend', handleNextClick);
     }
+
+    // Double (2x), Double to Double (4x), and Pass/Accept Action Buttons
+    const attachClick = (selector: string, cb?: () => void) => {
+      const el = this.mountEl.querySelector(selector);
+      if (el && cb) {
+        el.addEventListener('click', (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          cb();
+        });
+      }
+    };
+    attachClick('#btn-action-call-double', this.callbacks.onCallDoubleClick);
+    attachClick('#btn-double-declare', this.callbacks.onCallDoubleClick);
+    attachClick('#btn-action-call-redouble', this.callbacks.onCallRedoubleClick);
+    attachClick('#btn-redouble-declare', this.callbacks.onCallRedoubleClick);
+    attachClick('#btn-action-pass-double', this.callbacks.onDoublePassClick);
+    attachClick('#btn-double-pass', this.callbacks.onDoublePassClick);
 
     // Multiplayer Lobby: Host Start Match Button
     const btnLobbyStart = this.mountEl.querySelector('#btn-lobby-start-action');
@@ -1760,9 +1922,9 @@ export class TableView {
         }
         if (seat === partnerSeat) {
           return `
-            <div class="player-thinking-bubble partner-thinking" aria-label="Partner's Turn" title="Thinking">
+            <div class="player-thinking-bubble partner-thinking" aria-label="${escapeHtml(bidderPlayer.name)}'s Turn" title="Thinking">
               <span class="thinking-brain-icon">🛡️</span>
-              <span class="thinking-label">Partner's Turn${isBidderHuman ? `<span class="seat-human-sec" style="display: none !important;">${this.biddingCountdownSeconds}</span>` : ` (<span class="seat-bot-sec">${this.botBiddingSeconds}</span>s)`}</span>
+              <span class="thinking-label">${escapeHtml(bidderPlayer.name)}'s Turn${isBidderHuman ? `<span class="seat-human-sec" style="display: none !important;">${this.biddingCountdownSeconds}</span>` : ` (<span class="seat-bot-sec">${this.botBiddingSeconds}</span>s)`}</span>
               ${!isBidderHuman ? `
               <span class="thinking-dots">
                 <span class="dot dot-1"></span>
@@ -1774,9 +1936,9 @@ export class TableView {
           `;
         }
         return `
-          <div class="player-thinking-bubble bot-thinking" aria-label="Turn" title="Thinking">
+          <div class="player-thinking-bubble bot-thinking" aria-label="${escapeHtml(bidderPlayer.name)}'s Turn" title="Thinking">
             <span class="thinking-brain-icon">💭</span>
-            <span class="thinking-label">Turn${isBidderHuman ? `<span class="seat-human-sec" style="display: none !important;">${this.biddingCountdownSeconds}</span>` : ` (<span class="seat-bot-sec">${this.botBiddingSeconds}</span>s)`}</span>
+            <span class="thinking-label">${escapeHtml(bidderPlayer.name)}'s Turn${isBidderHuman ? `<span class="seat-human-sec" style="display: none !important;">${this.biddingCountdownSeconds}</span>` : ` (<span class="seat-bot-sec">${this.botBiddingSeconds}</span>s)`}</span>
             ${!isBidderHuman ? `
             <span class="thinking-dots">
               <span class="dot dot-1"></span>
@@ -1801,6 +1963,24 @@ export class TableView {
       return '';
     }
 
+    // 1b. DOUBLE_CHALLENGE PHASE (Strict Double -> Double to Double sequence)
+    if (state.phase === 'DOUBLE_CHALLENGE') {
+      const isTurn = state.doubleTurnSeat === seat;
+      if (isTurn) {
+        return `<div class="player-thinking-bubble ${seat === mySeat ? 'your-turn' : 'bot-thinking'}"><span class="thinking-brain-icon">⚡</span><span class="thinking-label">${seat === mySeat ? 'Your Decision' : 'Deciding...'}</span></div>`;
+      }
+      if (state.doubledBySeat === seat) {
+        return `<span class="seat-bid-tag highest team-them">⚡ Double (2×)</span>`;
+      }
+      if (state.redoubledBySeat === seat) {
+        return `<span class="seat-bid-tag highest team-us">🔥 Double to Double (4×)</span>`;
+      }
+      if (state.doublePassedSeats?.includes(seat)) {
+        return `<span class="seat-bid-tag pass">Passed</span>`;
+      }
+      return '';
+    }
+
     // 2. TRUMP SELECTION PHASE
     if (state.phase === 'TRUMP_SELECTION') {
       const isSelector = state.currentTurnSeat === seat;
@@ -1820,9 +2000,9 @@ export class TableView {
         }
         if (seat === partnerSeat) {
           return `
-            <div class="player-thinking-bubble partner-thinking" aria-label="Partner's Turn to Choose Trump" title="Thinking">
+            <div class="player-thinking-bubble partner-thinking" aria-label="${escapeHtml(selector.name)}'s Turn to Choose Trump" title="Thinking">
               <span class="thinking-brain-icon">🛡️</span>
-              <span class="thinking-label">Partner's Turn (Trump)</span>
+              <span class="thinking-label">${escapeHtml(selector.name)}'s Turn (Trump)</span>
               <span class="thinking-dots">
                 <span class="dot dot-1"></span>
                 <span class="dot dot-2"></span>
@@ -1832,9 +2012,9 @@ export class TableView {
           `;
         }
         return `
-          <div class="player-thinking-bubble bot-thinking" aria-label="Choosing Trump" title="Thinking">
+          <div class="player-thinking-bubble bot-thinking" aria-label="${escapeHtml(selector.name)} Choosing Trump" title="Thinking">
             <span class="thinking-brain-icon">🔒</span>
-            <span class="thinking-label">Choosing Trump</span>
+            <span class="thinking-label">${escapeHtml(selector.name)} (Trump)</span>
             <span class="thinking-dots">
               <span class="dot dot-1"></span>
               <span class="dot dot-2"></span>
@@ -1865,9 +2045,9 @@ export class TableView {
         }
         if (seat === partnerSeat) {
           return `
-            <div class="player-thinking-bubble partner-thinking" aria-label="Partner's Turn" title="Thinking">
+            <div class="player-thinking-bubble partner-thinking" aria-label="${escapeHtml(player.name)}'s Turn" title="Thinking">
               <span class="thinking-brain-icon">🛡️</span>
-              <span class="thinking-label">Partner's Turn</span>
+              <span class="thinking-label">${escapeHtml(player.name)}'s Turn</span>
               <span class="thinking-dots">
                 <span class="dot dot-1"></span>
                 <span class="dot dot-2"></span>
@@ -1877,9 +2057,9 @@ export class TableView {
           `;
         }
         return `
-          <div class="player-thinking-bubble bot-thinking" aria-label="Thinking" title="Thinking">
+          <div class="player-thinking-bubble bot-thinking" aria-label="${escapeHtml(player.name)}'s Turn" title="Thinking">
             <span class="thinking-brain-icon">💭</span>
-            <span class="thinking-label">Thinking...</span>
+            <span class="thinking-label">${escapeHtml(player.name)}'s Turn</span>
             <span class="thinking-dots">
               <span class="dot dot-1"></span>
               <span class="dot dot-2"></span>
@@ -1919,16 +2099,17 @@ export class TableView {
     }, 4500);
   }
 
-  public showPlayerTakeoverToast(message: string, isAlert: boolean = true): void {
+  public showPlayerTakeoverToast(message: string, isAlert: boolean = true, iconOverride?: string): void {
     const existing = document.getElementById('player-takeover-toast');
     if (existing) existing.remove();
 
     const toast = document.createElement('div');
     toast.id = 'player-takeover-toast';
     toast.className = `player-join-toast player-takeover-toast animate-join-pop ${isAlert ? 'takeover-alert' : ''}`;
+    const icon = iconOverride || (isAlert ? '🎯' : '⚠️');
     toast.innerHTML = `
-      <span class="join-toast-icon">${isAlert ? '🤖' : '⚠️'}</span>
-      <span class="join-toast-msg">${message}</span>
+      <span class="join-toast-icon">${icon}</span>
+      <span class="join-toast-msg">${escapeHtml(message)}</span>
     `;
 
     document.body.appendChild(toast);
@@ -2047,6 +2228,73 @@ export class TableView {
     `;
     this.mountEl.querySelector('#btn-guest-back-home')?.addEventListener('click', () => opts.onBackHome());
     this.mountEl.querySelector('#btn-retry-join-request')?.addEventListener('click', () => opts.onRetryRequest?.());
+  }
+
+  public renderQuickMatchQueueScreen(opts: {
+    count: number;
+    maxPlayers: number;
+    players: MatchmakingPlayerSummary[];
+    status: 'waiting' | 'matched';
+    message?: string;
+    onCancel: () => void;
+  }): void {
+    const maxP = opts.maxPlayers || 4;
+    const count = Math.min(maxP, Math.max(0, opts.count));
+    const isMatched = opts.status === 'matched' || count >= maxP;
+    const remaining = Math.max(0, maxP - count);
+    const statusText = opts.message || (
+      isMatched
+        ? '4/4 Players Found! Randomizing teams & starting match...'
+        : `Waiting for ${remaining} more online ${remaining === 1 ? 'player' : 'players'}...`
+    );
+
+    const slotsMarkup = Array.from({ length: maxP }, (_, idx) => {
+      const player = opts.players[idx];
+      if (player) {
+        return `
+          <div class="qm-player-slot is-filled" data-qm-slot="${idx}">
+            <span class="qm-slot-avatar">${escapeHtml(player.avatar || '🤠')}</span>
+            <div class="qm-slot-info">
+              <span class="qm-slot-name">${escapeHtml(player.name)}</span>
+              <span class="qm-slot-state">Ready</span>
+            </div>
+            <span class="qm-slot-check">✓</span>
+          </div>
+        `;
+      }
+      return `
+        <div class="qm-player-slot is-open" data-qm-slot="${idx}">
+          <span class="qm-slot-avatar">👤</span>
+          <div class="qm-slot-info">
+            <span class="qm-slot-name">Waiting for player...</span>
+            <span class="qm-slot-state">Searching</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    this.mountEl.innerHTML = `
+      <div class="guest-join-status-wrap qm-queue-wrap" id="quick-match-queue-screen">
+        <div class="guest-join-status-card qm-queue-card ${isMatched ? 'status-accepted' : 'status-pending'}" data-qm-status="${isMatched ? 'matched' : 'waiting'}">
+          <div class="guest-status-badge ${isMatched ? 'status-accepted' : 'status-pending'}">
+            ${isMatched ? '🎉 MATCH FOUND' : '🌐 FINDING ONLINE PLAYERS'}
+          </div>
+          <div class="qm-count-hero" id="qm-player-count">${count}/${maxP}</div>
+          <h2 class="guest-status-title">${isMatched ? 'All 4 Players Ready!' : 'Quick Match Queue'}</h2>
+          <p class="guest-status-message" id="qm-status-message">${escapeHtml(statusText)}</p>
+          <div class="qm-slots-grid" id="qm-players-list">
+            ${slotsMarkup}
+          </div>
+          <div class="guest-status-actions" style="margin-top: 16px;">
+            ${!isMatched ? `
+              <button type="button" class="btn btn-secondary qm-cancel-btn" id="btn-cancel-quick-match">✕ Cancel Matchmaking</button>
+            ` : ''}
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.mountEl.querySelector('#btn-cancel-quick-match')?.addEventListener('click', () => opts.onCancel());
   }
 
   public showConnectionBanner(reconnecting: boolean): void {

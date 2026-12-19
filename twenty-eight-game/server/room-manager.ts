@@ -1,6 +1,6 @@
 import { WebSocket } from 'ws';
 import { GameEngine } from './game-engine.js';
-import { GameState, PlayerSeat, Suit, Card, ChatMessage, PublicRoomSummary, PendingJoinRequest, JoinRequestStatus } from '../shared/types.js';
+import { GameState, PlayerSeat, Suit, Card, ChatMessage, PublicRoomSummary, PendingJoinRequest, JoinRequestStatus, MatchmakingPlayerSummary, MatchmakingStatusPayload } from '../shared/types.js';
 import { BotAI } from './bot-ai.js';
 
 export interface ConnectedClient {
@@ -20,6 +20,7 @@ export interface JoinRoomOptions {
   tournamentStage?: 1 | 2 | 3;
   isPublicMatch?: boolean;
   requiresApproval?: boolean;
+  createRoom?: boolean;
 }
 
 interface InternalJoinRequest extends PendingJoinRequest {
@@ -27,8 +28,17 @@ interface InternalJoinRequest extends PendingJoinRequest {
   sessionId?: string;
 }
 
+interface MatchmakingQueueEntry {
+  ws: WebSocket;
+  sessionId: string;
+  playerName: string;
+  avatar: string;
+  joinedAt: number;
+}
+
 export interface RoomManagerOptions {
   lobbyGraceMs?: number;
+  quickMatchGraceMs?: number;
   emptyRoomCleanupMs?: number;
   heartbeatIntervalMs?: number;
   heartbeatTimeoutMs?: number;
@@ -42,12 +52,15 @@ export class RoomManager {
   private botTimeouts: Map<string, NodeJS.Timeout> = new Map();
   private cleanupTimeouts: Map<string, NodeJS.Timeout> = new Map();
   private lobbyGraceTimers: Map<string, NodeJS.Timeout> = new Map(); // `${roomId}:${seat}` -> grace timer
+  private quickMatchAbandonTimers: Map<string, NodeJS.Timeout> = new Map(); // `${roomId}:${seat}` -> abandon timer
+  private matchmakingQueue: MatchmakingQueueEntry[] = [];
   private lastHeartbeat: Map<string, number> = new Map(); // wsKey -> epoch ms
   private publicRoomMeta: Map<string, { createdAt: number }> = new Map();
   private roomLastActivity: Map<string, number> = new Map();
   private roomJoinRequests: Map<string, InternalJoinRequest[]> = new Map(); // roomId -> join requests
   private declinedSessions: Map<string, Set<string>> = new Map(); // roomId -> Set<sessionId or wsKey>
   private readonly lobbyGraceMs: number;
+  private readonly quickMatchGraceMs: number;
   private readonly emptyRoomCleanupMs: number;
   private readonly heartbeatTimeoutMs: number;
   private static readonly MAX_ROOMS = 500;
@@ -55,6 +68,7 @@ export class RoomManager {
 
   constructor(options?: RoomManagerOptions) {
     this.lobbyGraceMs = options?.lobbyGraceMs ?? 20_000; // 20-second temporary disconnect grace period
+    this.quickMatchGraceMs = options?.quickMatchGraceMs ?? 90_000; // 90-second Quick Match reconnect grace period
     this.emptyRoomCleanupMs = options?.emptyRoomCleanupMs ?? 60_000; // 60-second empty room cleanup
     this.heartbeatTimeoutMs = options?.heartbeatTimeoutMs ?? 20_000;
     const heartbeatIntervalMs = options?.heartbeatIntervalMs ?? 5_000;
@@ -142,6 +156,7 @@ export class RoomManager {
     }
     for (let s = 0; s < 4; s++) {
       this.cancelLobbyGraceTimer(roomId, s as PlayerSeat);
+      this.cancelQuickMatchAbandonTimer(roomId, s as PlayerSeat);
     }
     this.rooms.delete(roomId);
     this.roomClients.delete(roomId);
@@ -157,6 +172,15 @@ export class RoomManager {
     if (timer) {
       clearTimeout(timer);
       this.lobbyGraceTimers.delete(gKey);
+    }
+  }
+
+  private cancelQuickMatchAbandonTimer(roomId: string, seat: PlayerSeat): void {
+    const qKey = `${roomId}:${seat}`;
+    const timer = this.quickMatchAbandonTimers.get(qKey);
+    if (timer) {
+      clearTimeout(timer);
+      this.quickMatchAbandonTimers.delete(qKey);
     }
   }
 
@@ -289,6 +313,20 @@ export class RoomManager {
     } catch { /* ignore closed socket */ }
   }
 
+  public allocateFreshRoomId(prefix: string = 'RM'): string {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    for (let attempt = 0; attempt < 50; attempt++) {
+      let code = prefix;
+      for (let i = 0; i < 4; i++) {
+        code += chars.charAt(Math.floor(Math.random() * chars.length));
+      }
+      if (!this.rooms.has(code)) {
+        return code;
+      }
+    }
+    return `${prefix}${Date.now().toString(36).toUpperCase().slice(-6)}`;
+  }
+
   /**
    * Entry point for WebSocket JOIN_ROOM:
    * - Solo, Public Match, Host creating a new/empty room, or seated player reconnecting -> seats immediately (strict max 4)
@@ -305,9 +343,44 @@ export class RoomManager {
   ): { status: JoinRequestStatus; client?: ConnectedClient; requestId?: string; message?: string } {
     const isSolo = roomId === 'SOLO_ROOM' || roomId.startsWith('solo');
     const isPublic = Boolean(options?.isPublicMatch);
-    const engine = this.rooms.get(roomId);
-    const existingSockets = this.roomClients.get(roomId);
-    const isNewOrEmpty = !engine || !existingSockets || existingSockets.size === 0;
+    let targetRoomId = roomId;
+    let engine = this.rooms.get(targetRoomId);
+    let existingSockets = this.roomClients.get(targetRoomId);
+    let isNewOrEmpty = !engine || !existingSockets || existingSockets.size === 0;
+
+    // When host explicitly creates a new table, never dump them into a colliding or already-active room
+    if (options?.createRoom && !isSolo && !isPublic) {
+      if (!isNewOrEmpty || (engine && engine.state.phase !== 'LOBBY')) {
+        targetRoomId = this.allocateFreshRoomId('RM');
+        engine = this.rooms.get(targetRoomId);
+        existingSockets = this.roomClients.get(targetRoomId);
+        isNewOrEmpty = true;
+      }
+    }
+
+    // Existing Quick Match rooms only allow the 4 matched players to reconnect via sessionId
+    if (engine && engine.state.settings.mode === 'QUICK_MATCH') {
+      const canReclaim = Boolean(
+        options?.sessionId &&
+        !startFresh &&
+        engine.state.players.some(p => p.sessionId === options.sessionId && !p.isBot)
+      );
+      if (!canReclaim) {
+        this.sendJson(ws, { type: 'ERROR', message: 'Cannot join an active Quick Match.' });
+        this.sendJson(ws, {
+          type: 'JOIN_STATUS',
+          status: 'room_full',
+          roomId: targetRoomId,
+          message: 'This Quick Match is private to its 4 matched players.'
+        });
+        return { status: 'room_full', message: 'Cannot join an active Quick Match.' };
+      }
+      const reclaimedClient = this.addClient(ws, targetRoomId, playerName, requestedSeat, avatar, false, options);
+      if (!reclaimedClient) {
+        return { status: 'room_full', message: 'Unable to reconnect to match.' };
+      }
+      return { status: 'accepted', client: reclaimedClient };
+    }
 
     // Check if this is an already-seated player reconnecting with their sessionId
     const isSeatedReconnect = Boolean(
@@ -318,7 +391,7 @@ export class RoomManager {
     );
 
     if (isSolo || isPublic || isNewOrEmpty || isSeatedReconnect) {
-      const client = this.addClient(ws, roomId, playerName, requestedSeat, avatar, startFresh, options);
+      const client = this.addClient(ws, targetRoomId, playerName, requestedSeat, avatar, startFresh, options);
       if (!client) {
         return { status: 'room_full', message: 'Room is full. No seats are available.' };
       }
@@ -326,7 +399,7 @@ export class RoomManager {
     }
 
     // Existing private multiplayer room: queue a Host Approval Join Request!
-    return this.submitJoinRequest(ws, roomId, playerName, avatar || '🤠', options?.sessionId);
+    return this.submitJoinRequest(ws, targetRoomId, playerName, avatar || '🤠', options?.sessionId);
   }
 
   /**
@@ -687,6 +760,247 @@ export class RoomManager {
     }
   }
 
+  public getMatchmakingQueueSnapshot(): { count: number; maxPlayers: number; players: MatchmakingPlayerSummary[] } {
+    this.pruneClosedQueueEntries();
+    return {
+      count: this.matchmakingQueue.length,
+      maxPlayers: RoomManager.MAX_PLAYERS_PER_ROOM,
+      players: this.matchmakingQueue.map(e => ({
+        name: e.playerName,
+        avatar: e.avatar,
+        joinedAt: e.joinedAt
+      }))
+    };
+  }
+
+  private isSocketOpenForQueue(ws: WebSocket): boolean {
+    const rs = (ws as any)?.readyState;
+    return rs === undefined || rs === 1;
+  }
+
+  private pruneClosedQueueEntries(): boolean {
+    const before = this.matchmakingQueue.length;
+    this.matchmakingQueue = this.matchmakingQueue.filter(e => this.isSocketOpenForQueue(e.ws));
+    return this.matchmakingQueue.length !== before;
+  }
+
+  private broadcastMatchmakingStatus(): void {
+    this.pruneClosedQueueEntries();
+    const payload: MatchmakingStatusPayload = {
+      status: 'waiting',
+      count: this.matchmakingQueue.length,
+      maxPlayers: RoomManager.MAX_PLAYERS_PER_ROOM,
+      players: this.matchmakingQueue.map(e => ({
+        name: e.playerName,
+        avatar: e.avatar,
+        joinedAt: e.joinedAt
+      }))
+    };
+    const msg = { type: 'MATCHMAKING_STATUS', ...payload };
+    for (const entry of this.matchmakingQueue) {
+      this.sendJson(entry.ws, msg);
+    }
+  }
+
+  /**
+   * Register a human player into the server-side Quick Match queue (strictly 4 unique players -> randomized 2v2 match).
+   * Prevents duplicate queue entries and multiple simultaneous matches, and never silently adds bots.
+   */
+  public joinMatchmakingQueue(
+    ws: WebSocket,
+    params: { sessionId?: string; playerName: string; avatar?: string }
+  ): { ok: boolean; status: 'waiting' | 'matched' | 'error'; count: number; roomId?: string; message?: string } {
+    const sessionId = params.sessionId?.trim();
+    if (!sessionId) {
+      this.sendJson(ws, { type: 'ERROR', message: 'Valid player identity is required for Quick Match.' });
+      return { ok: false, status: 'error', count: this.matchmakingQueue.length, message: 'Invalid session identity.' };
+    }
+
+    this.pruneClosedQueueEntries();
+
+    // 1. Prevent multiple simultaneous active matches for the same sessionId or socket
+    const existingByWs = this.clients.get(this.getWsKey(ws));
+    if (existingByWs) {
+      const eng = this.rooms.get(existingByWs.roomId);
+      if (eng && eng.state.phase !== 'MATCH_OVER') {
+        this.sendJson(ws, { type: 'ERROR', message: 'You are already in an active match.' });
+        return { ok: false, status: 'error', count: this.matchmakingQueue.length, message: 'Already in active match.' };
+      }
+      // Detach socket from finished MATCH_OVER room before entering queue
+      this.clients.delete(this.getWsKey(ws));
+      this.roomClients.get(existingByWs.roomId)?.delete(ws);
+    }
+    for (const c of this.clients.values()) {
+      if (c.sessionId === sessionId && c.ws !== ws && this.isSocketOpenForQueue(c.ws)) {
+        const eng = this.rooms.get(c.roomId);
+        if (eng && eng.state.phase !== 'MATCH_OVER' && !c.roomId.startsWith('solo') && c.roomId !== 'SOLO_ROOM') {
+          this.sendJson(ws, { type: 'ERROR', message: 'You are already in an active match in another session.' });
+          return { ok: false, status: 'error', count: this.matchmakingQueue.length, message: 'Already in active match.' };
+        }
+      }
+    }
+
+    // 2. Prevent duplicate queue entries (update existing entry in-place if same sessionId or ws re-registers)
+    const cleanName = (params.playerName || 'Player').trim() || 'Player';
+    const cleanAvatar = (params.avatar || '🤠').trim() || '🤠';
+    const existingIdx = this.matchmakingQueue.findIndex(e => e.sessionId === sessionId || e.ws === ws);
+    if (existingIdx >= 0) {
+      this.matchmakingQueue[existingIdx].ws = ws;
+      this.matchmakingQueue[existingIdx].playerName = cleanName;
+      this.matchmakingQueue[existingIdx].avatar = cleanAvatar;
+      this.touchHeartbeat(ws);
+      this.broadcastMatchmakingStatus();
+      return { ok: true, status: 'waiting', count: this.matchmakingQueue.length };
+    }
+
+    // 3. Add validated human player to FIFO queue
+    this.matchmakingQueue.push({
+      ws,
+      sessionId,
+      playerName: cleanName,
+      avatar: cleanAvatar,
+      joinedAt: Date.now()
+    });
+    this.touchHeartbeat(ws);
+
+    // 4. Form a 4-player match immediately when 4 unique human players are ready
+    const matchedRoomId = this.tryFormQuickMatch();
+    if (matchedRoomId) {
+      return { ok: true, status: 'matched', count: 4, roomId: matchedRoomId };
+    }
+
+    this.broadcastMatchmakingStatus();
+    return { ok: true, status: 'waiting', count: this.matchmakingQueue.length };
+  }
+
+  /**
+   * Remove a player from the matchmaking queue when they cancel or disconnect
+   */
+  public leaveMatchmakingQueue(ws: WebSocket, notifySelf: boolean = false): boolean {
+    const key = this.getWsKey(ws);
+    const idx = this.matchmakingQueue.findIndex(e => e.ws === ws || this.getWsKey(e.ws) === key);
+    const closedPruned = this.pruneClosedQueueEntries();
+    if (idx >= 0) {
+      // Re-find after prune (in case index shifted)
+      const curIdx = this.matchmakingQueue.findIndex(e => e.ws === ws || this.getWsKey(e.ws) === key);
+      if (curIdx >= 0) {
+        this.matchmakingQueue.splice(curIdx, 1);
+      }
+      if (notifySelf) {
+        this.sendJson(ws, {
+          type: 'MATCHMAKING_STATUS',
+          status: 'cancelled',
+          count: 0,
+          maxPlayers: RoomManager.MAX_PLAYERS_PER_ROOM,
+          players: []
+        });
+      }
+      this.broadcastMatchmakingStatus();
+      return true;
+    }
+    if (closedPruned) {
+      this.broadcastMatchmakingStatus();
+    }
+    return false;
+  }
+
+  private tryFormQuickMatch(): string | null {
+    this.pruneClosedQueueEntries();
+    let lastCreatedRoomId: string | null = null;
+
+    while (this.matchmakingQueue.length >= RoomManager.MAX_PLAYERS_PER_ROOM) {
+      const group = this.matchmakingQueue.splice(0, RoomManager.MAX_PLAYERS_PER_ROOM);
+
+      // Fairly randomize team assignments using Fisher-Yates shuffle across the 4 players
+      // Seats 0 & 2 form Team 0; Seats 1 & 3 form Team 1
+      for (let i = group.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = group[i];
+        group[i] = group[j];
+        group[j] = tmp;
+      }
+
+      const roomId = this.allocateFreshRoomId('QM');
+      const engine = this.getOrCreateRoom(roomId, 'MULTIPLAYER_ROOM', 'medium');
+      engine.state.settings.mode = 'QUICK_MATCH';
+      engine.state.hostSeat = 0;
+
+      const socketSet = this.roomClients.get(roomId) || new Set<WebSocket>();
+      this.roomClients.set(roomId, socketSet);
+
+      const seatedSummaries: MatchmakingPlayerSummary[] = [];
+
+      for (let idx = 0; idx < 4; idx++) {
+        const seat = idx as PlayerSeat;
+        const entry = group[idx];
+        const player = engine.state.players[seat];
+        const playerId = `usr_${Date.now()}_${seat}_${Math.floor(Math.random() * 1000)}`;
+        player.id = playerId;
+        player.name = entry.playerName;
+        player.avatar = entry.avatar;
+        player.isBot = false;
+        player.isConnected = true;
+        player.isDisconnectedGrace = false;
+        player.graceEndsAt = undefined;
+        player.replacedPlayerName = undefined;
+        player.sessionId = entry.sessionId;
+
+        const client: ConnectedClient = {
+          ws: entry.ws,
+          playerId,
+          playerName: entry.playerName,
+          seat,
+          roomId,
+          sessionId: entry.sessionId
+        };
+        this.clients.set(this.getWsKey(entry.ws), client);
+        socketSet.add(entry.ws);
+        this.touchHeartbeat(entry.ws);
+
+        seatedSummaries.push({
+          name: entry.playerName,
+          avatar: entry.avatar,
+          joinedAt: entry.joinedAt
+        });
+      }
+
+      // Deal cards & start bidding immediately at MIN_BID (16)
+      engine.startNewRound();
+      engine.state.statusMessage = `Quick Match ready! Teams randomized — Bidding starts now (Min 16).`;
+      this.roomLastActivity.set(roomId, Date.now());
+
+      const matchedPayload: MatchmakingStatusPayload = {
+        status: 'matched',
+        count: 4,
+        maxPlayers: 4,
+        roomId,
+        players: seatedSummaries,
+        message: '4/4 Players Found! Starting match...'
+      };
+
+      for (let idx = 0; idx < 4; idx++) {
+        const seat = idx as PlayerSeat;
+        const entry = group[idx];
+        this.sendJson(entry.ws, { type: 'MATCHMAKING_STATUS', ...matchedPayload });
+        this.sendJson(entry.ws, {
+          type: 'WELCOME',
+          seat,
+          roomId,
+          reconnected: false,
+          state: this.sanitizeStateForSeat(engine.state, seat)
+        });
+      }
+
+      this.broadcastRoomState(roomId, engine.state);
+      lastCreatedRoomId = roomId;
+    }
+
+    if (lastCreatedRoomId && this.matchmakingQueue.length > 0) {
+      this.broadcastMatchmakingStatus();
+    }
+    return lastCreatedRoomId;
+  }
+
   /**
    * Find an open real public matchmaking room with < 4 humans in LOBBY, or create a new one.
    * Never creates fake human players — only matches real connected clients.
@@ -708,7 +1022,7 @@ export class RoomManager {
     }
     const engine = this.getOrCreateRoom(roomId, 'MULTIPLAYER_ROOM', difficulty);
     engine.state.settings.mode = 'QUICK_MATCH';
-    engine.state.statusMessage = `Public Table ${roomId} open! Waiting for real players (bots can fill open seats anytime).`;
+    engine.state.statusMessage = `Public Table ${roomId} open! Waiting for players (open seats fill automatically).`;
     this.publicRoomMeta.set(roomId, { createdAt: Date.now() });
     return roomId;
   }
@@ -842,8 +1156,9 @@ export class RoomManager {
       engine.state.players[seat].sessionId = options.sessionId;
     }
 
-    // Cancel any pending 20s lobby disconnect grace timer for this seat
+    // Cancel any pending 20s lobby disconnect or Quick Match abandon timer for this seat
     this.cancelLobbyGraceTimer(roomId, seat);
+    this.cancelQuickMatchAbandonTimer(roomId, seat);
 
     if (isReconnecting) {
       // Clear any player-left prompt that belonged to this reconnected seat
@@ -876,10 +1191,15 @@ export class RoomManager {
         engine.state.settings.mode = 'MULTIPLAYER_ROOM';
       }
       if (isNewRoom || wasEmpty) {
+        if (!isNewRoom && engine.state.phase !== 'LOBBY') {
+          engine.resetMatch();
+        }
+        this.roomJoinRequests.delete(roomId);
+        this.declinedSessions.delete(roomId);
         engine.state.hostSeat = seat;
         engine.state.phase = 'LOBBY';
         engine.state.statusMessage = options?.isPublicMatch
-          ? `Public Table ${roomId} ready! Waiting for players or click Start Game to fill open seats with AI.`
+          ? `Public Table ${roomId} ready! Waiting for players or click Start Game to fill open seats automatically.`
           : `Room ${roomId} created. Share link with friends and click Start Game to play!`;
       }
     }
@@ -1045,6 +1365,7 @@ export class RoomManager {
    */
   public removeClient(ws: WebSocket, opts?: { explicit?: boolean }): void {
     const explicit = opts?.explicit !== false;
+    this.leaveMatchmakingQueue(ws, false);
     const key = this.getWsKey(ws);
     this.lastHeartbeat.delete(key);
 
@@ -1080,8 +1401,141 @@ export class RoomManager {
       const oldName = p.name;
       p.isConnected = false;
 
-      // If an actual player quit during active gameplay: prompt remaining humans or bot takeover
+      // If an actual player quit or disconnected during active gameplay:
+      // Quick Match preserves seats for disconnected human players (no silent bots) and ends safely if abandoned
       if (wasHuman && engine.state.phase !== 'LOBBY' && engine.state.phase !== 'MATCH_OVER') {
+        if (engine.state.settings.mode === 'QUICK_MATCH') {
+          if (!explicit && client.sessionId) {
+            p.isDisconnectedGrace = true;
+            p.graceEndsAt = Date.now() + this.quickMatchGraceMs;
+            const disconnectMsg = `⚠️ ${oldName} disconnected. Holding seat for reconnection...`;
+            engine.state.statusMessage = disconnectMsg;
+            engine.state.statusNotification = {
+              message: disconnectMsg,
+              type: 'warning',
+              seat,
+              reason: 'quit',
+              timestamp: Date.now()
+            };
+
+            this.cancelQuickMatchAbandonTimer(roomId, seat);
+            const qKey = `${roomId}:${seat}`;
+            const abandonTimer = setTimeout(() => {
+              this.quickMatchAbandonTimers.delete(qKey);
+              const eng = this.rooms.get(roomId);
+              if (!eng) return;
+              const seatPlayer = eng.state.players[seat];
+              if (seatPlayer && !seatPlayer.isConnected && seatPlayer.isDisconnectedGrace && eng.state.phase !== 'MATCH_OVER') {
+                eng.state.phase = 'MATCH_OVER';
+                const abandonMsg = `Match ended: ${oldName} did not reconnect in time.`;
+                eng.state.statusMessage = abandonMsg;
+                eng.state.statusNotification = {
+                  message: abandonMsg,
+                  type: 'warning',
+                  seat,
+                  reason: 'timeout',
+                  timestamp: Date.now()
+                };
+                this.broadcastToRoom(roomId, { type: 'MATCH_STOPPED', reason: 'player_abandoned', message: abandonMsg });
+                this.broadcastRoomState(roomId, eng.state);
+              }
+            }, this.quickMatchGraceMs);
+            if (typeof abandonTimer.unref === 'function') {
+              abandonTimer.unref();
+            }
+            this.quickMatchAbandonTimers.set(qKey, abandonTimer);
+
+            this.broadcastRoomState(roomId, engine.state);
+            if (!sockets || sockets.size === 0) {
+              this.scheduleEmptyRoomCleanup(roomId);
+            }
+            return;
+          }
+
+          // Explicit Quit in Quick Match: end match safely for remaining players (no silent bot substitution)
+          p.isDisconnectedGrace = false;
+          p.graceEndsAt = undefined;
+          p.sessionId = undefined;
+          engine.state.phase = 'MATCH_OVER';
+          const leaveMsg = `Match ended: ${oldName} left the Quick Match.`;
+          engine.state.statusMessage = leaveMsg;
+          engine.state.statusNotification = {
+            message: leaveMsg,
+            type: 'warning',
+            seat,
+            reason: 'quit',
+            timestamp: Date.now()
+          };
+          this.broadcastToRoom(roomId, { type: 'MATCH_STOPPED', reason: 'player_left', message: leaveMsg });
+          this.broadcastRoomState(roomId, engine.state);
+          if (!sockets || sockets.size === 0) {
+            this.scheduleEmptyRoomCleanup(roomId);
+          }
+          return;
+        }
+
+        // Transient refresh / network drop in active Private Multiplayer room:
+        // preserve seat during grace period so browser reload seamlessly reclaims exact seat & cards!
+        if (!explicit && client.sessionId) {
+          p.isDisconnectedGrace = true;
+          p.graceEndsAt = Date.now() + this.lobbyGraceMs;
+          const refreshMsg = `⚠️ ${oldName} disconnected. Holding seat for reconnection...`;
+          engine.state.statusMessage = refreshMsg;
+          engine.state.statusNotification = {
+            message: refreshMsg,
+            type: 'warning',
+            seat,
+            reason: 'quit',
+            timestamp: Date.now()
+          };
+
+          this.cancelLobbyGraceTimer(roomId, seat);
+          const gKey = `${roomId}:${seat}`;
+          const graceTimer = setTimeout(() => {
+            this.lobbyGraceTimers.delete(gKey);
+            const eng = this.rooms.get(roomId);
+            if (!eng) return;
+            const seatPlayer = eng.state.players[seat];
+            const stillConnected = Array.from(this.clients.values()).some(c => c.roomId === roomId && c.seat === seat);
+            if (stillConnected || !seatPlayer || !seatPlayer.isDisconnectedGrace) return;
+            if (eng.state.phase === 'LOBBY') {
+              this.finalizeLobbySeatDeparture(roomId, seat, oldName, 'timeout');
+              return;
+            }
+            if (eng.state.phase === 'MATCH_OVER') return;
+
+            seatPlayer.isDisconnectedGrace = false;
+            seatPlayer.graceEndsAt = undefined;
+            seatPlayer.isBot = true;
+            const role = seat === 0 ? 'Host' : (seat === 2 ? 'Partner' : `Opponent ${seat === 1 ? 'East' : 'West'}`);
+            const botName = this.getBotNameForSeat(seat);
+            seatPlayer.replacedPlayerName = oldName;
+            seatPlayer.name = botName;
+            seatPlayer.avatar = this.getBotAvatarForSeat(seat);
+            const takeoverMsg = `${oldName} (${role}) did not reconnect in time. ${botName} is taking over...`;
+            eng.state.statusMessage = takeoverMsg;
+            eng.state.statusNotification = {
+              message: takeoverMsg,
+              type: 'warning',
+              seat,
+              reason: 'timeout',
+              timestamp: Date.now()
+            };
+            this.broadcastRoomState(roomId, eng.state);
+            this.scheduleBotTurnIfNeeded(roomId, eng);
+          }, this.lobbyGraceMs);
+          if (typeof graceTimer.unref === 'function') {
+            graceTimer.unref();
+          }
+          this.lobbyGraceTimers.set(gKey, graceTimer);
+
+          this.broadcastRoomState(roomId, engine.state);
+          if (!sockets || sockets.size === 0) {
+            this.scheduleEmptyRoomCleanup(roomId);
+          }
+          return;
+        }
+
         p.isBot = true;
         const role = seat === 0 ? 'Host' : (seat === 2 ? 'Partner' : `Opponent ${seat === 1 ? 'East' : 'West'}`);
         const botName = this.getBotNameForSeat(seat);
@@ -1249,7 +1703,11 @@ export class RoomManager {
       return;
     }
 
-    const currentSeat = state.phase === 'BIDDING' ? state.biddingTurnSeat : state.currentTurnSeat;
+    const currentSeat = state.phase === 'BIDDING'
+      ? state.biddingTurnSeat
+      : (state.phase === 'DOUBLE_CHALLENGE'
+        ? (state.doubleTurnSeat ?? state.currentTurnSeat)
+        : state.currentTurnSeat);
     const player = state.players[currentSeat];
 
     if (!player || !player.isBot) {
@@ -1281,6 +1739,8 @@ export class RoomManager {
     let delay = 1400;
     if (state.phase === 'BIDDING') {
       delay = 2800;
+    } else if (state.phase === 'DOUBLE_CHALLENGE') {
+      delay = 1100;
     } else if (state.phase === 'TRUMP_SELECTION') {
       delay = 2600;
     } else if (state.phase === 'PLAYING' && player.hand.length === 1) {
@@ -1460,15 +1920,28 @@ export class RoomManager {
    */
   private executeBotTurn(roomId: string, engine: GameEngine, seat: PlayerSeat): void {
     const state = engine.state;
-    const currentActiveSeat = state.phase === 'BIDDING' ? state.biddingTurnSeat : state.currentTurnSeat;
+    const currentActiveSeat = state.phase === 'BIDDING'
+      ? state.biddingTurnSeat
+      : (state.phase === 'DOUBLE_CHALLENGE'
+        ? (state.doubleTurnSeat ?? state.currentTurnSeat)
+        : state.currentTurnSeat);
     if (currentActiveSeat !== seat) return;
 
     if (state.phase === 'BIDDING') {
       const decision = BotAI.decideBid(seat, state, state.settings.difficulty);
       engine.submitBid(seat, decision.isPass, decision.amount);
+    } else if (state.phase === 'DOUBLE_CHALLENGE') {
+      const doubleAction = BotAI.decideDoubleAction(seat, state, state.settings.difficulty);
+      if (doubleAction === 'DOUBLE') {
+        engine.callDouble(seat);
+      } else if (doubleAction === 'DOUBLE_TO_DOUBLE') {
+        engine.callRedouble(seat);
+      } else {
+        engine.respondDoublePass(seat);
+      }
     } else if (state.phase === 'TRUMP_SELECTION') {
       const player = state.players[seat];
-      const decision = BotAI.selectTrump(player.hand);
+      const decision = BotAI.selectTrump(player.hand, state.settings.difficulty);
       engine.selectTrump(seat, decision.trumpSuit, decision.trumpCard.id);
     } else if (state.phase === 'PLAYING') {
       const decision = BotAI.decideCardPlay(seat, state, state.settings.difficulty);
@@ -1486,21 +1959,21 @@ export class RoomManager {
 
   public getBotNameForSeat(seat: PlayerSeat): string {
     switch (seat) {
-      case 0: return 'South Bot';
-      case 1: return 'East Bot';
-      case 2: return 'North Bot';
-      case 3: return 'West Bot';
-      default: return 'Bot';
+      case 0: return 'Blaze';
+      case 1: return 'Ace';
+      case 2: return 'Maverick';
+      case 3: return 'Shadow';
+      default: return 'Ace';
     }
   }
 
   public getBotAvatarForSeat(seat: PlayerSeat): string {
     switch (seat) {
-      case 0: return '🤖';
-      case 1: return '🤖';
+      case 0: return '🎯';
+      case 1: return '🦅';
       case 2: return '🛡️';
       case 3: return '🦊';
-      default: return '🤖';
+      default: return '🦅';
     }
   }
 }

@@ -143,15 +143,15 @@ body.game-playing .casino-table {
 }
 
 .brand-logo-img {
-  width: clamp(44px, 4.6vw, 50px);
-  height: clamp(44px, 4.6vw, 50px);
-  border-radius: 10px;
+  width: clamp(48px, 4.8vw, 54px);
+  height: clamp(48px, 4.8vw, 54px);
+  border-radius: 12px;
   object-fit: cover;
   display: block;
-  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
-  border: 1.5px solid rgba(245, 158, 11, 0.45);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5), 0 0 10px rgba(251, 191, 36, 0.22);
+  border: 2px solid rgba(251, 191, 36, 0.65);
   flex-shrink: 0;
-  transition: transform 0.2s ease;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
 }
 
 .brand-logo-img:hover {
@@ -355,10 +355,11 @@ body.game-playing .casino-table {
 .hud-team-row {
   display: flex;
   align-items: center;
-  gap: 5px;
-  font-size: clamp(0.74rem, 0.9vw, 0.88rem);
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  font-size: clamp(0.72rem, 0.88vw, 0.86rem);
   white-space: nowrap;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .hud-team-name.team-gold { color: #fbbf24; font-weight: 800; }
@@ -2071,12 +2072,14 @@ body.game-playing .casino-table {
 
   .hud-row-bottom {
     display: flex !important;
+    flex-wrap: wrap !important;
     align-items: center !important;
     justify-content: space-between !important;
     width: 100% !important;
-    gap: 6px !important;
+    row-gap: 5px !important;
+    column-gap: 6px !important;
     border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
-    padding-top: 2px !important;
+    padding-top: 3px !important;
   }
 
   .team-extra {
@@ -2120,20 +2123,23 @@ body.game-playing .casino-table {
     align-items: flex-start !important;
     justify-content: center !important;
     text-align: left !important;
-    flex: 1 1 auto !important;
-    min-width: 0 !important;
+    flex: 1 1 150px !important;
+    min-width: 140px !important;
     overflow: hidden !important;
     padding: 0 !important;
   }
 
   .hud-round-label {
     font-size: 0.62rem !important;
-    line-height: 1.1 !important;
+    line-height: 1.2 !important;
     color: #94a3b8 !important;
     font-weight: 700 !important;
-    white-space: nowrap !important;
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center !important;
+    gap: 2px 4px !important;
+    white-space: normal !important;
     overflow: hidden !important;
-    text-overflow: ellipsis !important;
     max-width: 100% !important;
   }
 
@@ -2166,12 +2172,14 @@ body.game-playing .casino-table {
   }
 
   .hud-right-actions {
-    flex: 0 0 auto !important;
+    flex: 1 1 auto !important;
     display: flex !important;
+    flex-wrap: wrap !important;
     align-items: center !important;
+    justify-content: flex-end !important;
     gap: 4px !important;
-    flex-shrink: 0 !important;
     margin-left: auto !important;
+    max-width: 100% !important;
   }
 
   .hud-trump-container {
@@ -2674,24 +2682,83 @@ body.landing-no-scroll {
 body.landing-no-scroll .page-container,
 body.landing-no-scroll .site-footer-28,
 body.game-playing .page-container,
-body.game-playing .site-footer-28 {
+body.game-playing .site-footer-28,
+body.crazygames-mode .page-container,
+body.crazygames-mode .site-footer-28,
+body.crazygames-mode .subpage-nav-links {
   display: none !important;
+}
+
+body.crazygames-mode .brand-wrapper {
+  pointer-events: none;
+  cursor: default;
 }
 
 .start-screen-container,
 .landing-page-container {
   display: flex;
-  align-items: center;
+  align-items: safe center;
   justify-content: center;
   height: calc(100vh - 62px);
   height: calc(100dvh - 62px);
   max-height: calc(100dvh - 62px);
-  padding: clamp(8px, 1.8vh, 18px) clamp(10px, 2.5vw, 20px);
+  padding: clamp(6px, 1.4vh, 18px) clamp(8px, 2.5vw, 20px);
   background: radial-gradient(circle at 50% 35%, var(--felt-radial) 0%, var(--felt-base) 100%);
   width: 100%;
   position: relative;
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
   box-sizing: border-box;
+}
+
+@media (max-width: 480px), (max-height: 760px) {
+  .landing-header.start-screen-header {
+    margin-bottom: 4px !important;
+  }
+  .landing-logo-img.start-screen-logo {
+    width: 38px !important;
+    height: 38px !important;
+  }
+  .landing-game-title.start-screen-title {
+    font-size: 1.15rem !important;
+    margin-top: 2px !important;
+  }
+  .landing-game-subtitle.start-screen-subtitle {
+    font-size: 0.72rem !important;
+    margin-bottom: 4px !important;
+  }
+  .landing-question-box {
+    padding: 8px 10px !important;
+  }
+  .landing-question-title {
+    font-size: 0.98rem !important;
+  }
+  .landing-question-text {
+    font-size: 0.72rem !important;
+    margin-bottom: 6px !important;
+  }
+  .landing-experience-selector {
+    padding: 6px 8px !important;
+    margin-bottom: 6px !important;
+  }
+  .landing-hero-actions-grid {
+    gap: 6px !important;
+  }
+  .landing-action-card {
+    padding: 8px 10px !important;
+  }
+  .btn-find-players-hero {
+    margin-top: 6px !important;
+    padding: 7px 10px !important;
+  }
+  .start-quick-Hub-row {
+    margin-top: 6px !important;
+    gap: 5px !important;
+  }
+  .btn-hub-chip {
+    padding: 5px 9px !important;
+    font-size: 0.72rem !important;
+  }
 }
 
 /* Ambient watermark card suits floating in the background */
@@ -5066,61 +5133,56 @@ body:not(.video-immersive-active) .landing-stage-video.immersive-video-overlay:n
   color: #ffffff;
 }
 
-/* Rewards Box */
-.victory-rewards-container {
-  display: flex;
-  gap: 10px;
-  width: 100%;
-}
-
-.reward-item {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: 10px;
-  text-align: left;
-}
-
-.reward-item.gold {
-  background: rgba(245, 158, 11, 0.15);
-  border: 1px solid rgba(245, 158, 11, 0.45);
-}
-
-.reward-item.xp {
-  background: rgba(56, 189, 248, 0.15);
-  border: 1px solid rgba(56, 189, 248, 0.45);
-}
-
-.reward-icon {
-  font-size: 1.4rem;
-}
-
-.reward-details {
-  display: flex;
-  flex-direction: column;
-  line-height: 1.15;
-}
-
-.reward-amount {
-  font-size: 0.92rem;
-  font-weight: 900;
-  color: #fbbf24;
-}
-
-.reward-item.xp .reward-amount {
-  color: #38bdf8;
-}
-
-.reward-balance {
-  font-size: 0.68rem;
-  color: #94a3b8;
-}
-
 .victory-actions {
   width: 100%;
   margin-top: 4px;
+}
+
+.victory-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  flex-wrap: wrap;
+}
+
+.victory-actions-row .btn-celebration-next {
+  flex: 1 1 180px;
+  width: auto;
+}
+
+.btn-celebration-cancel,
+.btn-action-cancel-rematch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 11px 20px;
+  border-radius: 9999px;
+  background: rgba(30, 41, 59, 0.9);
+  color: #e2e8f0;
+  font-weight: 800;
+  font-size: clamp(0.88rem, 1.1vw, 0.98rem);
+  border: 1.5px solid rgba(148, 163, 184, 0.4);
+  cursor: pointer;
+  touch-action: manipulation;
+  transition: transform 0.16s ease, background 0.16s ease, border-color 0.16s ease;
+}
+
+.btn-celebration-cancel:hover,
+.btn-action-cancel-rematch:hover {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(248, 113, 113, 0.75);
+  color: #ffffff;
+  transform: translateY(-1px);
+}
+
+.btn-action-cancel-rematch {
+  min-height: 36px;
+  padding: 7px 16px;
+  font-size: 0.84rem;
 }
 
 .btn-celebration-next {
@@ -7115,6 +7177,55 @@ body[data-theme="modern-blue"] .casino-table::before {
   box-shadow: 0 0 12px rgba(245, 158, 11, 0.35);
 }
 
+.difficulty-desc-hint {
+  margin-top: 6px;
+  font-size: 0.72rem;
+  line-height: 1.3;
+  color: #94a3b8;
+  text-align: center;
+}
+
+.hud-diff-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  vertical-align: middle;
+  margin-left: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  white-space: nowrap;
+}
+
+.hud-diff-pill.diff-easy {
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+  border-color: rgba(74, 222, 128, 0.4);
+}
+
+.hud-diff-pill.diff-medium {
+  background: rgba(56, 189, 248, 0.18);
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.42);
+}
+
+.hud-diff-pill.diff-hard {
+  background: rgba(245, 158, 11, 0.22);
+  color: #fde68a;
+  border-color: rgba(251, 191, 36, 0.5);
+}
+
+@media (max-width: 768px) {
+  .hud-diff-pill {
+    font-size: 0.62rem;
+    padding: 1px 5px;
+    margin-left: 3px;
+  }
+}
+
 .start-quick-Hub-row {
   display: flex;
   flex-wrap: wrap;
@@ -7143,6 +7254,126 @@ body[data-theme="modern-blue"] .casino-table::before {
   border-color: #fbbf24;
   color: #fde68a;
   transform: translateY(-1px);
+}
+
+/* Quick Match Hero & Waiting Queue UI */
+.btn-find-players-hero {
+  width: 100%;
+  margin-top: 10px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  border: 1.5px solid rgba(56, 189, 248, 0.45);
+  background: linear-gradient(135deg, rgba(14, 116, 144, 0.35), rgba(30, 41, 59, 0.88));
+  color: #f8fafc;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.18s ease;
+  box-shadow: 0 4px 16px rgba(14, 165, 233, 0.22);
+}
+
+.btn-find-players-hero:hover {
+  transform: translateY(-1px);
+  border-color: #38bdf8;
+  box-shadow: 0 6px 20px rgba(56, 189, 248, 0.35);
+}
+
+.find-players-icon {
+  font-size: 1.35rem;
+  flex-shrink: 0;
+}
+
+.find-players-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.find-players-text strong {
+  font-size: 0.92rem;
+  font-weight: 800;
+  color: #e0f2fe;
+}
+
+.find-players-text small {
+  font-size: 0.72rem;
+  color: #94a3b8;
+}
+
+.qm-count-hero {
+  font-size: 2.3rem;
+  font-weight: 900;
+  color: #fbbf24;
+  letter-spacing: 0.04em;
+  margin: 8px 0 4px;
+}
+
+.qm-slots-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-top: 14px;
+  text-align: left;
+}
+
+.qm-player-slot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(15, 23, 42, 0.65);
+}
+
+.qm-player-slot.is-filled {
+  border-color: rgba(74, 222, 128, 0.45);
+  background: rgba(22, 101, 52, 0.22);
+}
+
+.qm-player-slot.is-open {
+  border-style: dashed;
+  opacity: 0.78;
+}
+
+.qm-slot-avatar {
+  font-size: 1.3rem;
+  flex-shrink: 0;
+}
+
+.qm-slot-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.qm-slot-name {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #f1f5f9;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.qm-slot-state {
+  font-size: 0.7rem;
+  color: #94a3b8;
+}
+
+.qm-slot-check {
+  color: #4ade80;
+  font-weight: 900;
+}
+
+@media (max-width: 480px) {
+  .qm-slots-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .btn-hub-chip.gold-highlight {
@@ -7743,8 +7974,19 @@ body[data-experience="experienced"] .lobby-guest-hint,
 body[data-experience="experienced"] .start-bidding-host-hint,
 body[data-experience="experienced"] .start-bidding-guest-hint,
 body[data-experience="experienced"] .trick-placeholder-subtitle,
-body[data-experience="experienced"] .trump-helper {
+body[data-experience="experienced"] .trump-helper,
+body[data-experience="experienced"] .double-challenge-card .bidding-side-header,
+body[data-experience="experienced"] .double-challenge-card .double-contract-summary,
+body[data-experience="experienced"] .double-challenge-card .double-history-row,
+body[data-experience="experienced"] .casino-table.phase-double .south-actions-bar {
   display: none !important;
+}
+
+body[data-experience="experienced"] .casino-table.phase-double .bidding-center-card.double-challenge-card {
+  width: fit-content !important;
+  max-width: min(92vw, 370px) !important;
+  padding: 10px 14px !important;
+  gap: 6px !important;
 }
 
 /* Landing Page Experience Level Selector (Beginner vs Experienced Player) */
@@ -8414,4 +8656,1016 @@ body[data-experience="experienced"] .trump-helper {
 body[data-experience="experienced"] .game-card.is-hint-suggested {
   box-shadow: none !important;
   outline: none !important;
+}
+
+/* ==========================================================================
+   TEAM SCORE PROGRESSION (6 CARD-SHAPED SLOTS: RED HEARTS ❤️ & BLACK LEAVES ♠️)
+   ========================================================================== */
+.team-progression-dual {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.heart-track {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 8px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+}
+
+.heart-track.track-red {
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+.heart-track.track-black {
+  border-color: rgba(148, 163, 184, 0.32);
+}
+
+.heart-track-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.heart-track-count.red {
+  color: #fca5a5;
+}
+
+.heart-track-count.black {
+  color: #e2e8f0;
+}
+
+.heart-count-badge-svg {
+  width: 11px;
+  height: 11px;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.heart-slots-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.prog-slot-card {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 5px;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  transition: transform 0.22s ease, box-shadow 0.22s ease, border-color 0.22s ease, background 0.22s ease;
+}
+
+.prog-slot-card.track-red.slot-empty {
+  background: rgba(127, 29, 29, 0.22);
+  border: 1.5px dashed rgba(248, 113, 113, 0.45);
+}
+
+.prog-slot-card.track-black.slot-empty {
+  background: rgba(15, 23, 42, 0.65);
+  border: 1.5px dashed rgba(148, 163, 184, 0.45);
+}
+
+.prog-empty-pip {
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+}
+
+.prog-empty-pip.red {
+  background: rgba(248, 113, 113, 0.42);
+}
+
+.prog-empty-pip.black {
+  background: rgba(148, 163, 184, 0.38);
+}
+
+.prog-slot-card.track-red.slot-filled {
+  background: linear-gradient(160deg, #ffffff 0%, #fff1f2 100%);
+  border: 1.5px solid #ef4444;
+  box-shadow: 0 2px 6px rgba(239, 68, 68, 0.35);
+}
+
+.prog-slot-card.track-black.slot-filled {
+  background: linear-gradient(160deg, #f8fafc 0%, #cbd5e1 100%);
+  border: 1.5px solid #334155;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.55);
+}
+
+.prog-icon {
+  width: 74%;
+  height: 74%;
+  display: block;
+}
+
+.prog-ghost-heart {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+/* HUD Variant (compact 6 red + 6 black heart slots visible throughout match) */
+.team-progression-dual.variant-hud {
+  gap: 4px;
+}
+
+.team-progression-dual.variant-hud .heart-track {
+  padding: 2px 4px;
+  gap: 3px;
+}
+
+.team-progression-dual.variant-hud .heart-track-count {
+  font-size: 0.66rem;
+}
+
+.team-progression-dual.variant-hud .heart-slots-row {
+  gap: 2px;
+}
+
+.team-progression-dual.variant-hud .prog-slot-card {
+  width: 13px;
+  height: 16px;
+  border-radius: 3px;
+}
+
+@media (min-width: 769px) {
+  .team-progression-dual.variant-hud {
+    gap: 6px;
+  }
+  .team-progression-dual.variant-hud .heart-track {
+    padding: 2px 6px;
+    gap: 4px;
+  }
+  .team-progression-dual.variant-hud .heart-track-count {
+    font-size: 0.72rem;
+  }
+  .team-progression-dual.variant-hud .heart-slots-row {
+    gap: 3px;
+  }
+  .team-progression-dual.variant-hud .prog-slot-card {
+    width: 16px;
+    height: 20px;
+    border-radius: 4px;
+  }
+}
+
+@media (max-width: 600px) {
+  .hud-score-card {
+    flex: 1 1 auto;
+    min-width: 0;
+    gap: 4px;
+  }
+
+  .hud-exit-wrap {
+    flex-shrink: 0;
+  }
+
+  .hud-team-row {
+    gap: 2px 5px;
+    font-size: 0.7rem;
+  }
+
+  .team-progression-dual.variant-hud {
+    flex-basis: 100%;
+    max-width: 100%;
+    gap: 4px;
+  }
+
+  .team-progression-dual.variant-hud .heart-track {
+    padding: 2px 4px;
+    gap: 2px;
+  }
+
+  .team-progression-dual.variant-hud .heart-track-count {
+    font-size: 0.62rem;
+  }
+
+  .team-progression-dual.variant-hud .prog-slot-card {
+    width: 12px;
+    height: 15px;
+  }
+}
+
+/* Center Round / Match Resolve & Scoreboard Modal Variants */
+.team-progression-dual.variant-victory,
+.team-progression-dual.variant-modal {
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  gap: 6px;
+}
+
+.team-progression-dual.variant-victory .heart-track,
+.team-progression-dual.variant-modal .heart-track {
+  justify-content: space-between;
+  padding: 5px 8px;
+  gap: 8px;
+}
+
+.team-progression-dual.variant-victory .heart-track-count,
+.team-progression-dual.variant-modal .heart-track-count {
+  font-size: 0.78rem;
+  min-width: 46px;
+}
+
+.team-progression-dual.variant-victory .heart-slots-row,
+.team-progression-dual.variant-modal .heart-slots-row {
+  gap: 5px;
+}
+
+.team-progression-dual.variant-victory .prog-slot-card,
+.team-progression-dual.variant-modal .prog-slot-card {
+  width: 28px;
+  height: 36px;
+  border-radius: 6px;
+}
+
+@media (max-width: 480px) {
+  .team-progression-dual.variant-victory .heart-slots-row,
+  .team-progression-dual.variant-modal .heart-slots-row {
+    gap: 4px;
+  }
+  .team-progression-dual.variant-victory .prog-slot-card,
+  .team-progression-dual.variant-modal .prog-slot-card {
+    width: 24px;
+    height: 31px;
+    border-radius: 5px;
+  }
+}
+
+/* Most recently added slot highlight */
+.prog-slot-card.is-latest-slot.track-red.slot-filled {
+  border-color: #fbbf24;
+  box-shadow: 0 0 0 2px rgba(251, 191, 36, 0.75), 0 0 12px rgba(239, 68, 68, 0.65);
+  transform: translateY(-1px);
+}
+
+.prog-slot-card.is-latest-slot.track-black.slot-filled {
+  border-color: #38bdf8;
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.65), 0 0 12px rgba(15, 23, 42, 0.65);
+  transform: translateY(-1px);
+}
+
+/* Appearing & Disappearing Heart Animations */
+@keyframes progHeartAppear {
+  0% { transform: scale(0.35) translateY(8px); opacity: 0; }
+  55% { transform: scale(1.24) translateY(-2px); opacity: 1; }
+  100% { transform: scale(1) translateY(-1px); opacity: 1; }
+}
+
+@keyframes progHeartDisappear {
+  0% { transform: scale(1.15); opacity: 1; }
+  45% { transform: scale(1.25) rotate(8deg); opacity: 0.75; }
+  100% { transform: scale(0.15) translateY(-6px); opacity: 0; }
+}
+
+.prog-slot-card.is-animating.anim-heart-appear {
+  animation: progHeartAppear 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.prog-slot-card.is-animating.anim-heart-disappear .prog-ghost-heart {
+  animation: progHeartDisappear 0.6s ease-in forwards;
+}
+
+/* Double / Redouble Multiplier Badges & Action Buttons */
+.hud-multiplier-pill,
+.victory-mult-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+}
+
+.hud-multiplier-pill.mult-2x,
+.victory-mult-badge.mult-2x {
+  background: rgba(245, 158, 11, 0.25);
+  border: 1px solid #fbbf24;
+  color: #fde68a;
+}
+
+.hud-multiplier-pill.mult-4x,
+.victory-mult-badge.mult-4x {
+  background: rgba(239, 68, 68, 0.28);
+  border: 1px solid #f87171;
+  color: #fecaca;
+}
+
+.victory-mult-badge.mult-1x {
+  background: rgba(148, 163, 184, 0.16);
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  color: #cbd5e1;
+}
+
+.btn-action-multiplier {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 900;
+  color: #ffffff;
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  cursor: pointer;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+.btn-action-multiplier:hover {
+  transform: translateY(-1px);
+}
+
+.btn-action-double {
+  background: linear-gradient(135deg, #f59e0b 0%, #b45309 100%);
+  box-shadow: 0 4px 12px rgba(245, 158, 11, 0.45);
+}
+
+.btn-action-redouble {
+  background: linear-gradient(135deg, #ef4444 0%, #991b1b 100%);
+  box-shadow: 0 4px 12px rgba(239, 68, 68, 0.5);
+}
+
+/* Victory / Defeat Centerpiece Progression Board */
+.victory-progression-board {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 11px 12px;
+  border-radius: 13px;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  box-sizing: border-box;
+}
+
+.prog-board-team-row {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.prog-board-team-meta {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.8rem;
+  font-weight: 800;
+}
+
+.prog-team-label.gold { color: #fbbf24; }
+.prog-team-label.red { color: #fca5a5; }
+.prog-team-tally { color: #e2e8f0; font-size: 0.78rem; }
+
+/* Celebration glow when a team wins the entire match */
+@keyframes matchWinnerPulse {
+  0%, 100% {
+    box-shadow: 0 16px 42px rgba(0, 0, 0, 0.85), 0 0 32px rgba(251, 191, 36, 0.55);
+  }
+  50% {
+    box-shadow: 0 16px 48px rgba(0, 0, 0, 0.9), 0 0 54px rgba(251, 191, 36, 0.88);
+  }
+}
+
+.round-victory-card.match-celebration {
+  animation: victory-pop 0.4s cubic-bezier(0.18, 1, 0.22, 1), matchWinnerPulse 2s infinite ease-in-out 0.4s;
+}
+
+@media (max-width: 600px) {
+  .round-victory-card {
+    padding: 14px 14px !important;
+    gap: 9px !important;
+    max-height: calc(100dvh - 140px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .hud-team-row {
+    gap: 3px 5px;
+    font-size: 0.7rem;
+  }
+
+  /* Mobile HUD: compact non-wrapping score rows so HUD never overlaps North Partner or hides table content */
+  .table-top-hud {
+    padding: 4px 6px !important;
+    gap: 3px !important;
+  }
+
+  .table-top-hud .hud-row-top {
+    gap: 4px !important;
+    align-items: center !important;
+  }
+
+  .table-top-hud .hud-score-card {
+    flex: 1 1 auto !important;
+    min-width: 0 !important;
+    max-width: calc(100% - 42px) !important;
+    gap: 3px !important;
+  }
+
+  .table-top-hud .hud-team-row {
+    flex-wrap: nowrap !important;
+    white-space: nowrap !important;
+    max-width: 100% !important;
+    gap: 4px !important;
+    font-size: 0.68rem !important;
+    line-height: 1.1 !important;
+  }
+
+  .table-top-hud .team-progression-dual.variant-hud {
+    flex-wrap: nowrap !important;
+    max-width: 100% !important;
+  }
+
+  .table-top-hud .hud-exit-wrap {
+    flex: 0 0 auto !important;
+  }
+
+  .table-top-hud .btn-table-exit .exit-text {
+    display: none !important;
+  }
+
+  .table-top-hud .hud-row-bottom {
+    padding-top: 2px !important;
+    gap: 4px !important;
+  }
+
+  /* Guarantee North Partner seat always sits cleanly below the mobile top HUD scoreboard */
+  .seat-north,
+  .casino-table.phase-bidding .seat-north,
+  .casino-table.phase-double .seat-north {
+    top: calc(max(6px, env(safe-area-inset-top, 0px)) + 112px) !important;
+  }
+}
+
+/* Post-Bidding Double & Double of Double Challenge Card */
+.casino-table.phase-double .trick-arena {
+  top: 52% !important;
+  height: auto !important;
+  width: min(88vw, 370px) !important;
+  max-width: 370px !important;
+  z-index: 80 !important;
+  pointer-events: auto !important;
+}
+
+.casino-table.phase-double .trick-center-spot {
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+  pointer-events: auto !important;
+}
+
+.casino-table.phase-double .bidding-center-card.double-challenge-card {
+  width: 100% !important;
+  max-width: 370px !important;
+  gap: 10px !important;
+  padding: 14px 16px !important;
+  overflow: visible !important;
+  pointer-events: auto !important;
+  z-index: 82 !important;
+  border: 2px solid rgba(251, 191, 36, 0.72) !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.88), 0 0 22px rgba(245, 158, 11, 0.4) !important;
+}
+
+.casino-table.phase-double .bidding-center-card.double-challenge-card.stage-redouble {
+  border-color: rgba(248, 113, 113, 0.85) !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.88), 0 0 24px rgba(239, 68, 68, 0.45) !important;
+}
+
+.double-challenge-card {
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.double-contract-summary {
+  font-size: 0.84rem;
+  color: #e2e8f0;
+  text-align: center;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.double-by-note {
+  margin-top: 4px;
+  font-size: 0.78rem;
+  color: #fde68a;
+}
+
+.double-turn-prompt {
+  font-size: 0.82rem;
+  color: #cbd5e1;
+  text-align: center;
+  line-height: 1.4;
+}
+
+.double-turn-prompt.is-my-turn {
+  color: #fef08a;
+  font-weight: 700;
+}
+
+.double-history-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+}
+
+.double-history-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.76rem;
+  color: #cbd5e1;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.double-hist-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 0.68rem;
+}
+
+.double-hist-pill.is-double {
+  background: rgba(245, 158, 11, 0.25);
+  color: #fde68a;
+}
+
+.double-hist-pill.is-redouble {
+  background: rgba(239, 68, 68, 0.28);
+  color: #fecaca;
+}
+
+.double-hist-pill.is-pass {
+  background: rgba(100, 116, 139, 0.28);
+  color: #cbd5e1;
+}
+
+.double-actions-row {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+  width: 100%;
+}
+
+.btn-action-double-pass {
+  background: rgba(51, 65, 85, 0.9);
+  border-color: rgba(148, 163, 184, 0.45);
+}
+
+/* Compact Stage 3 Player Setup for mobile viewports & CrazyGames preview iframes */
+@media (max-height: 820px), (max-width: 768px) {
+  .start-screen-container,
+  .landing-page-container {
+    align-items: flex-start !important;
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+  }
+  .start-screen-card,
+  .landing-card {
+    padding: 8px 12px !important;
+    max-height: calc(100dvh - 56px) !important;
+  }
+  .landing-header.start-screen-header {
+    margin-bottom: 2px !important;
+  }
+  .landing-logo-container {
+    display: none !important;
+  }
+  .landing-game-title.start-screen-title {
+    font-size: 0.98rem !important;
+    margin-top: 0 !important;
+  }
+  .landing-game-subtitle.start-screen-subtitle {
+    display: none !important;
+  }
+  .stage-distinct-nav {
+    margin-bottom: 2px !important;
+  }
+  .btn-setup-back.distinct-back-link,
+  .btn-setup-back {
+    padding: 2px 2px !important;
+    font-size: 0.8rem !important;
+  }
+  .landing-stage-setup {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .setup-card-box {
+    padding: 6px 10px !important;
+  }
+  .setup-header {
+    margin-bottom: 3px !important;
+  }
+  .setup-heading {
+    font-size: 0.9rem !important;
+    margin-bottom: 0 !important;
+  }
+  .setup-subtext {
+    display: none !important;
+  }
+  .start-field-group {
+    gap: 2px !important;
+    margin-bottom: 4px !important;
+  }
+  .start-field-label {
+    font-size: 0.72rem !important;
+  }
+  .compact-avatar-trigger {
+    width: 36px !important;
+    height: 36px !important;
+  }
+  .compact-avatar-emoji {
+    font-size: 1.2rem !important;
+  }
+  .start-text-input {
+    padding: 5px 10px !important;
+    font-size: 16px !important;
+  }
+  .start-mode-options {
+    gap: 4px !important;
+  }
+  .start-mode-pill {
+    padding: 5px 9px !important;
+    gap: 8px !important;
+  }
+  .mode-icon-box {
+    width: 26px !important;
+    height: 26px !important;
+  }
+  .mode-hint {
+    display: none !important;
+  }
+  .difficulty-pill-btn {
+    padding: 5px 6px !important;
+    font-size: 0.74rem !important;
+  }
+  .difficulty-desc-hint {
+    display: none !important;
+  }
+  .btn-start-game-main {
+    padding: 8px 12px !important;
+    font-size: 0.9rem !important;
+    margin-top: 3px !important;
+  }
+  .start-quick-Hub-row {
+    margin-top: 5px !important;
+    gap: 4px !important;
+  }
+  .btn-hub-chip {
+    padding: 4px 7px !important;
+    font-size: 0.68rem !important;
+  }
+}
+
+/* ==========================================================================
+   ANDROID / COMPACT MOBILE ANTI-OVERLAP OVERRIDES (360x640 – 430x760)
+   Fixes:
+   1. Keeps .table-top-hud to 2 compact rows (no 3rd-row wrap of Recap/Trump)
+   2. Guarantees North Partner seat sits visibly below .table-top-hud
+   3. Keeps Start Bidding / Bidding centerpiece above South's 4 cards
+   ========================================================================== */
+@media (max-width: 600px) {
+  .table-top-hud {
+    padding: 4px 6px !important;
+    gap: 3px !important;
+  }
+
+  .table-top-hud .hud-row-bottom {
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 4px !important;
+    padding-top: 3px !important;
+  }
+
+  .table-top-hud .hud-bid-card {
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    max-width: none !important;
+  }
+
+  .table-top-hud .hud-round-label {
+    font-size: 0.6rem !important;
+    line-height: 1.15 !important;
+  }
+
+  .table-top-hud .hud-bid-row {
+    font-size: 0.64rem !important;
+    gap: 3px !important;
+  }
+
+  .table-top-hud .hud-right-actions {
+    flex: 0 0 auto !important;
+    flex-wrap: nowrap !important;
+    gap: 4px !important;
+    margin-left: 0 !important;
+  }
+
+  .table-top-hud .btn-hud-recap {
+    padding: 3px 6px !important;
+    font-size: 0.62rem !important;
+    white-space: nowrap !important;
+    min-height: 24px !important;
+  }
+
+  .table-top-hud .trump-indicator-box {
+    padding: 2px 5px !important;
+    gap: 4px !important;
+    border-radius: 8px !important;
+  }
+
+  .table-top-hud .trump-card-preview {
+    transform: scale(0.74) !important;
+    transform-origin: center center !important;
+    margin: -5px -4px !important;
+  }
+
+  .table-top-hud .trump-status-badge {
+    font-size: 0.54rem !important;
+    padding: 1px 4px !important;
+  }
+
+  /* Place North Partner cleanly below the compact 2-row top HUD */
+  .seat-north,
+  .casino-table.phase-bidding .seat-north,
+  .casino-table.phase-double .seat-north {
+    top: calc(max(4px, env(safe-area-inset-top, 0px)) + 114px) !important;
+  }
+
+  /* Keep center bidding / start-bidding modal above South's 4 cards */
+  .casino-table.phase-bidding .trick-arena {
+    top: 48% !important;
+    width: min(64vw, 232px) !important;
+    max-width: 232px !important;
+  }
+
+  .casino-table.phase-bidding .bidding-center-card.clean-thinking-centerpiece {
+    width: 100% !important;
+    max-width: 232px !important;
+    padding: 6px 8px !important;
+    gap: 5px !important;
+  }
+
+  .casino-table.phase-bidding .start-bidding-content {
+    gap: 5px !important;
+  }
+
+  .casino-table.phase-bidding .start-bidding-hero {
+    padding: 5px 7px !important;
+    gap: 6px !important;
+    border-radius: 10px !important;
+  }
+
+  .casino-table.phase-bidding .start-bidding-icon {
+    font-size: 1.15rem !important;
+  }
+
+  .casino-table.phase-bidding .start-bidding-title {
+    font-size: 0.78rem !important;
+  }
+
+  .casino-table.phase-bidding .start-bidding-desc {
+    font-size: 0.64rem !important;
+    line-height: 1.15 !important;
+  }
+
+  .casino-table.phase-bidding .btn-commence-bidding {
+    padding: 7px 12px !important;
+    font-size: 0.78rem !important;
+    white-space: nowrap !important;
+  }
+
+  .casino-table.phase-bidding .start-bidding-action-row {
+    margin-top: 2px !important;
+    gap: 4px !important;
+  }
+
+  .casino-table.phase-bidding .start-bidding-host-hint,
+  .casino-table.phase-bidding .start-bidding-guest-hint {
+    font-size: 0.6rem !important;
+    line-height: 1.15 !important;
+  }
+
+  /* Slightly compact South's 4 bidding cards on narrow phones so top corners are never covered */
+  .casino-table.phase-bidding .player-hand-interactive.bidding-hand .game-card {
+    --card-w: clamp(66px, 17vw, 84px) !important;
+    --card-h: calc(var(--card-w) * 1.42) !important;
+    margin-left: clamp(4px, 1.5vw, 10px) !important;
+  }
+}
+
+/* Extra-short Android viewports (e.g., 16:9 / 18:9 phones with nav + status bars) */
+@media (max-width: 600px) and (max-height: 700px) {
+  .seat-north,
+  .casino-table.phase-bidding .seat-north,
+  .casino-table.phase-double .seat-north {
+    top: calc(max(2px, env(safe-area-inset-top, 0px)) + 108px) !important;
+  }
+
+  .seat-north .player-hand-backs .mini-card {
+    width: 18px !important;
+    height: 26px !important;
+  }
+
+  .casino-table.phase-bidding .trick-arena {
+    top: 46.5% !important;
+  }
+
+  .casino-table.phase-bidding .start-bidding-host-hint,
+  .casino-table.phase-bidding .start-bidding-guest-hint {
+    display: none !important;
+  }
+
+  .casino-table.phase-bidding .player-hand-interactive.bidding-hand .game-card {
+    --card-w: clamp(60px, 16vw, 74px) !important;
+    --card-h: calc(var(--card-w) * 1.4) !important;
+  }
+}
+
+/* Mobile Setup Card Polish: vertically centered & symmetrical single-line mode pills */
+@media (max-width: 600px) {
+  .start-screen-container,
+  .landing-page-container {
+    align-items: center !important;
+    justify-content: center !important;
+    padding-top: 8px !important;
+    padding-bottom: 12px !important;
+  }
+
+  .start-screen-card,
+  .landing-card {
+    padding: 12px 14px !important;
+  }
+
+  .setup-card-box {
+    padding: 12px 12px !important;
+  }
+
+  .start-field-group {
+    gap: 5px !important;
+    margin-bottom: 10px !important;
+  }
+
+  .start-mode-options {
+    gap: 10px !important;
+  }
+
+  .start-mode-pill {
+    padding: 14px 12px !important;
+    gap: 10px !important;
+    border-width: 2px !important;
+  }
+
+  .start-mode-pill .mode-icon-box {
+    width: 38px !important;
+    height: 38px !important;
+    min-width: 38px !important;
+  }
+
+  .start-mode-pill .mode-emoji {
+    font-size: 1.25rem !important;
+  }
+
+  .start-mode-pill .mode-title-row {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    gap: 6px !important;
+    min-width: 0 !important;
+  }
+
+  .start-mode-pill .mode-name {
+    font-size: 0.98rem !important;
+    font-weight: 900 !important;
+    letter-spacing: 0.01em !important;
+    white-space: nowrap !important;
+  }
+
+  .start-mode-pill .mode-state-tag {
+    font-size: 0.62rem !important;
+    font-weight: 900 !important;
+    padding: 2.5px 7px !important;
+    white-space: nowrap !important;
+    flex-shrink: 0 !important;
+  }
+
+  .start-mode-pill .mode-arrow {
+    font-size: 1.18rem !important;
+    font-weight: 900 !important;
+  }
+
+  .start-quick-Hub-row {
+    margin-top: 8px !important;
+    gap: 6px !important;
+  }
+
+  .btn-hub-chip {
+    padding: 6px 10px !important;
+    font-size: 0.72rem !important;
+  }
+}
+
+/* Unified Single-Block Difficulty Selector (matches Single Player / Play with Friends cards) */
+.start-difficulty-block {
+  padding: 10px 12px !important;
+  border-radius: 14px !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.16) !important;
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.85) 0%, rgba(30, 41, 59, 0.72) 100%) !important;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35) !important;
+  box-sizing: border-box !important;
+  gap: 8px !important;
+}
+
+.start-difficulty-block .difficulty-pill-group {
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr) !important;
+  gap: 4px !important;
+  padding: 3px !important;
+  border-radius: 10px !important;
+  background: rgba(2, 6, 23, 0.55) !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+}
+
+.start-difficulty-block .difficulty-pill-btn {
+  padding: 7px 6px !important;
+  border-radius: 8px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.start-difficulty-block .difficulty-pill-btn.active {
+  border-color: rgba(251, 191, 36, 0.85) !important;
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.28) 0%, rgba(180, 83, 9, 0.22) 100%) !important;
+  color: #fde68a !important;
+  box-shadow: 0 2px 10px rgba(245, 158, 11, 0.3) !important;
+}
+
+.start-difficulty-block .difficulty-desc-hint {
+  margin: 0 !important;
+  text-align: center !important;
+  font-size: 0.74rem !important;
+  color: #94a3b8 !important;
+  line-height: 1.3 !important;
+}
+
+/* Bolder & slightly larger Game Mode cards on desktop as well */
+@media (min-width: 601px) {
+  .start-mode-pill {
+    padding: 14px 16px !important;
+    gap: 14px !important;
+    border-width: 2px !important;
+  }
+
+  .start-mode-pill .mode-icon-box {
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+  }
+
+  .start-mode-pill .mode-emoji {
+    font-size: 1.4rem !important;
+  }
+
+  .start-mode-pill .mode-name {
+    font-size: 1.08rem !important;
+    font-weight: 900 !important;
+    letter-spacing: 0.01em !important;
+  }
+
+  .start-mode-pill .mode-state-tag {
+    font-size: 0.72rem !important;
+    font-weight: 900 !important;
+    padding: 3px 9px !important;
+  }
+
+  .start-mode-pill .mode-arrow {
+    font-size: 1.25rem !important;
+    font-weight: 900 !important;
+  }
 }

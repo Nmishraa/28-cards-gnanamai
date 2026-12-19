@@ -3,6 +3,7 @@ import {
   GameSettings,
   PlayerSeat,
   TeamId,
+  BidMultiplier,
   Card,
   Suit,
   BidAction,
@@ -21,13 +22,20 @@ import {
   canAskToRevealTrump,
   getLegalMoves,
   evaluateTrick,
-  calculateRoundResult
+  calculateRoundResult,
+  applyRoundToHeartCounts,
+  getNormalizedHeartCounts,
+  canPlayerCallDouble,
+  canPlayerCallRedouble,
+  canPlayerRespondDoublePass
 } from '../shared/rules.js';
 import {
   MIN_BID,
   MAX_BID,
   TARGET_MATCH_POINTS,
+  MAX_HEARTS_PER_TEAM,
   getTeamForSeat,
+  getPartnerSeat,
   getNextSeat
 } from '../shared/constants.js';
 
@@ -60,6 +68,10 @@ export class GameEngine {
       bidsHistory: [],
       consecutivePasses: 0,
       biddingTurnSeat: 0,
+      roundMultiplier: 1,
+      doubleStage: 'NONE',
+      doublePassedSeats: [],
+      doubleActionsHistory: [],
       trump: { isRevealed: false },
       currentTrick: { trickNumber: 1, leadSeat: 0, cards: [], points: 0 },
       completedTricks: [],
@@ -70,7 +82,9 @@ export class GameEngine {
           players: [0, 2],
           currentRoundPoints: 0,
           gamePoints: 0,
-          roundsWon: 0
+          roundsWon: 0,
+          redHearts: 0,
+          blackHearts: 0
         },
         {
           teamId: 1,
@@ -78,7 +92,9 @@ export class GameEngine {
           players: [1, 3],
           currentRoundPoints: 0,
           gamePoints: 0,
-          roundsWon: 0
+          roundsWon: 0,
+          redHearts: 0,
+          blackHearts: 0
         }
       ],
       roundResults: [],
@@ -117,8 +133,8 @@ export class GameEngine {
       },
       {
         id: 'bot_east',
-        name: 'East Bot',
-        avatar: '🤖',
+        name: 'Ace',
+        avatar: '🦅',
         seat: 1,
         team: 1,
         isBot: true,
@@ -130,7 +146,7 @@ export class GameEngine {
       },
       {
         id: 'bot_north',
-        name: 'North (Partner)',
+        name: 'Maverick',
         avatar: '🛡️',
         seat: 2,
         team: 0,
@@ -143,7 +159,7 @@ export class GameEngine {
       },
       {
         id: 'bot_west',
-        name: 'West Bot',
+        name: 'Shadow',
         avatar: '🦊',
         seat: 3,
         team: 1,
@@ -193,6 +209,13 @@ export class GameEngine {
     this.state.biddingTurnSeat = firstBidder;
     this.state.currentTurnSeat = firstBidder;
     this.state.biddingStarted = false;
+    this.state.roundMultiplier = 1;
+    this.state.doubledBySeat = undefined;
+    this.state.redoubledBySeat = undefined;
+    this.state.doubleStage = 'NONE';
+    this.state.doubleTurnSeat = undefined;
+    this.state.doublePassedSeats = [];
+    this.state.doubleActionsHistory = [];
     this.state.trump = { isRevealed: false };
     this.state.statusMessage = `Round ${this.state.roundNumber} started. 4 cards dealt. Click Start Bidding when ready!`;
 
@@ -226,6 +249,9 @@ export class GameEngine {
       this.state.consecutivePasses++;
       this.state.statusMessage = `${player.name} passed.`;
     } else {
+      if (this.state.currentHighestBid >= MAX_BID) {
+        return false;
+      }
       const bidAmount = amount !== undefined ? amount : (this.state.currentHighestBid === 0 ? MIN_BID : this.state.currentHighestBid + 1);
       if (!Number.isInteger(bidAmount) || bidAmount <= this.state.currentHighestBid || bidAmount < MIN_BID || bidAmount > MAX_BID) {
         return false;
@@ -234,8 +260,18 @@ export class GameEngine {
       this.state.currentHighestBid = bidAmount;
       this.state.highestBidderSeat = seat;
       this.state.consecutivePasses = 0;
+      this.state.roundMultiplier = 1;
+      this.state.doubledBySeat = undefined;
+      this.state.redoubledBySeat = undefined;
       this.state.bidsHistory.push({ playerIndex: seat, amount: bidAmount, isPass: false });
       this.state.statusMessage = `${player.name} bid ${bidAmount} points!`;
+
+      // Enforce 28 as the maximum bid: immediately lock bid and close bidding once 28 is placed
+      if (bidAmount === MAX_BID) {
+        this.enterDoubleChallengePhase(false);
+        this.notify();
+        return true;
+      }
     }
 
     // Check if bidding is complete:
@@ -246,10 +282,7 @@ export class GameEngine {
       );
 
       if (activeCompetitors.length === 0) {
-        const winnerSeat = this.state.highestBidderSeat;
-        this.state.phase = 'TRUMP_SELECTION';
-        this.state.currentTurnSeat = winnerSeat;
-        this.state.statusMessage = `${this.state.players[winnerSeat].name} won the bid with ${this.state.currentHighestBid}! Choose your Trump suit.`;
+        this.enterDoubleChallengePhase(false);
         this.notify();
         return true;
       }
@@ -261,9 +294,7 @@ export class GameEngine {
       const dealer = this.state.dealerSeat;
       this.state.currentHighestBid = MIN_BID;
       this.state.highestBidderSeat = dealer;
-      this.state.phase = 'TRUMP_SELECTION';
-      this.state.currentTurnSeat = dealer;
-      this.state.statusMessage = `All players passed. Dealer ${this.state.players[dealer].name} forced with minimum bid of ${MIN_BID}. Choose Trump!`;
+      this.enterDoubleChallengePhase(true);
       this.notify();
       return true;
     }
@@ -450,12 +481,207 @@ export class GameEngine {
   }
 
   /**
-   * Resolves the round score, checks match victory condition
+   * Picks the first eligible seat within a team for Double / Double to Double prompts.
+   * Prefers an active human player over a bot when one teammate is human, preserving clockwise order otherwise.
    */
-  private resolveRound(): void {
-    const bidderSeat = this.state.highestBidderSeat || 0;
+  private pickFirstEligibleTeamSeat(primarySeat: PlayerSeat): PlayerSeat {
+    const partnerSeat = getPartnerSeat(primarySeat);
+    const primaryIsHuman = Boolean(this.state.players[primarySeat] && !this.state.players[primarySeat].isBot);
+    const partnerIsHuman = Boolean(this.state.players[partnerSeat] && !this.state.players[partnerSeat].isBot);
+    if (!primaryIsHuman && partnerIsHuman) {
+      return partnerSeat;
+    }
+    return primarySeat;
+  }
+
+  /**
+   * Transitions right after bidding concludes into the strict Double -> Double to Double sequence.
+   * Defending team (non-bidding team) gets the first opportunity to declare Double.
+   */
+  private enterDoubleChallengePhase(wasAllPass: boolean): void {
+    const winnerSeat = this.state.highestBidderSeat ?? this.state.dealerSeat;
+    const firstOpponentSeat = this.pickFirstEligibleTeamSeat(getNextSeat(winnerSeat));
+    this.state.phase = 'DOUBLE_CHALLENGE';
+    this.state.doubleStage = 'AWAITING_OPPONENT_DOUBLE';
+    this.state.doubleTurnSeat = firstOpponentSeat;
+    this.state.currentTurnSeat = firstOpponentSeat;
+    this.state.doublePassedSeats = [];
+    this.state.doubleActionsHistory = [];
+    this.state.roundMultiplier = 1;
+    this.state.doubledBySeat = undefined;
+    this.state.redoubledBySeat = undefined;
+
+    const bidderName = this.state.players[winnerSeat].name;
+    const oppName = this.state.players[firstOpponentSeat].name;
+    this.state.statusMessage = wasAllPass
+      ? `All passed — ${bidderName} holds ${MIN_BID}. ${oppName}: Declare Double (2×) or Pass?`
+      : `${bidderName} won the bid (${this.state.currentHighestBid} pts). ${oppName}: Declare Double (2×) or Pass?`;
+  }
+
+  private finishDoubleChallenge(statusPrefix?: string): void {
+    const bidderSeat = this.state.highestBidderSeat ?? this.state.dealerSeat;
+    this.state.doubleStage = 'COMPLETE';
+    this.state.doubleTurnSeat = undefined;
+    this.state.phase = 'TRUMP_SELECTION';
+    this.state.currentTurnSeat = bidderSeat;
+    const multLabel = this.state.roundMultiplier === 4
+      ? '4× Double of Double'
+      : (this.state.roundMultiplier === 2 ? '2× Double' : '1× Normal');
+    const bidderName = this.state.players[bidderSeat].name;
+    this.state.statusMessage = statusPrefix
+      ? `${statusPrefix} ${bidderName}: Choose your Trump suit.`
+      : `Contract locked (${this.state.currentHighestBid} pts • ${multLabel}). ${bidderName}: Choose your Trump suit.`;
+  }
+
+  /**
+   * Opposing team calls DOUBLE (2x multiplier) after bidding finishes.
+   */
+  public callDouble(seat: PlayerSeat): boolean {
+    if (!canPlayerCallDouble(this.state, seat)) {
+      return false;
+    }
+    this.state.roundMultiplier = 2;
+    this.state.doubledBySeat = seat;
+    if (!this.state.doubleActionsHistory) this.state.doubleActionsHistory = [];
+    this.state.doubleActionsHistory.push({ seat, action: 'DOUBLE', timestamp: Date.now() });
+
+    const bidderSeat = this.state.highestBidderSeat ?? this.state.dealerSeat;
+    const firstBidderResponder = this.pickFirstEligibleTeamSeat(bidderSeat);
+    this.state.doubleStage = 'AWAITING_BIDDER_REDOUBLE';
+    this.state.doublePassedSeats = [];
+    this.state.doubleTurnSeat = firstBidderResponder;
+    this.state.currentTurnSeat = firstBidderResponder;
+    const doubleMsg = `⚡ ${this.state.players[seat].name} declared DOUBLE (2×)!`;
+    this.state.statusMessage = `${doubleMsg} ${this.state.players[firstBidderResponder].name}: Double of Double (4×) or Accept?`;
+    this.state.statusNotification = {
+      message: doubleMsg,
+      type: 'warning',
+      seat,
+      reason: 'double',
+      timestamp: Date.now()
+    };
+    this.notify();
+    return true;
+  }
+
+  /**
+   * Bidding team responds with DOUBLE OF DOUBLE (4x multiplier).
+   * Strictly prohibited unless the opposing team already declared Double.
+   */
+  public callRedouble(seat: PlayerSeat): boolean {
+    if (!canPlayerCallRedouble(this.state, seat)) {
+      return false;
+    }
+    this.state.roundMultiplier = 4;
+    this.state.redoubledBySeat = seat;
+    if (!this.state.doubleActionsHistory) this.state.doubleActionsHistory = [];
+    this.state.doubleActionsHistory.push({ seat, action: 'DOUBLE_TO_DOUBLE', timestamp: Date.now() });
+
+    const redoubleMsg = `🔥 ${this.state.players[seat].name} declared DOUBLE OF DOUBLE (4×)!`;
+    this.state.statusNotification = {
+      message: redoubleMsg,
+      type: 'alert',
+      seat,
+      reason: 'redouble',
+      timestamp: Date.now()
+    };
+    this.finishDoubleChallenge(redoubleMsg);
+    this.notify();
+    return true;
+  }
+
+  /**
+   * Eligible team player declines Double (keeping 1x) or accepts Double (keeping 2x),
+   * giving their partner a chance if they haven't responded yet, then advancing to Trump Selection.
+   */
+  public respondDoublePass(seat: PlayerSeat): boolean {
+    if (!canPlayerRespondDoublePass(this.state, seat)) {
+      return false;
+    }
+    if (!this.state.doublePassedSeats) this.state.doublePassedSeats = [];
+    if (!this.state.doubleActionsHistory) this.state.doubleActionsHistory = [];
+
+    this.state.doublePassedSeats.push(seat);
+    this.state.doubleActionsHistory.push({ seat, action: 'PASS', timestamp: Date.now() });
+
+    const partnerSeat = getPartnerSeat(seat);
+    if (!this.state.doublePassedSeats.includes(partnerSeat)) {
+      this.state.doubleTurnSeat = partnerSeat;
+      this.state.currentTurnSeat = partnerSeat;
+      const partnerName = this.state.players[partnerSeat].name;
+      this.state.statusMessage = this.state.doubleStage === 'AWAITING_BIDDER_REDOUBLE'
+        ? `${this.state.players[seat].name} accepted 2×. ${partnerName}: Double of Double (4×) or Accept?`
+        : `${this.state.players[seat].name} kept Normal (1×). ${partnerName}: Declare Double (2×) or Pass?`;
+      this.notify();
+      return true;
+    }
+
+    if (this.state.doubleStage === 'AWAITING_BIDDER_REDOUBLE') {
+      this.finishDoubleChallenge('⚡ Double (2×) locked!');
+    } else {
+      this.finishDoubleChallenge('Normal contract (1×).');
+    }
+    this.notify();
+    return true;
+  }
+
+  /**
+   * Independently records a win or loss for the specified team without modifying the opponent team.
+   * Applies multiplier steps one heart at a time and stops immediately if 6 Red or 6 Black Hearts is reached.
+   */
+  public recordTeamRoundResult(
+    teamId: TeamId,
+    wonRound: boolean,
+    roundNumber = this.state.roundNumber,
+    multiplier: BidMultiplier = this.state.roundMultiplier || 1
+  ): void {
+    const team = this.state.teams[teamId];
+    const normalized = getNormalizedHeartCounts(team);
+    const updated = applyRoundToHeartCounts(normalized, wonRound, roundNumber, multiplier);
+
+    team.redHearts = updated.redHearts;
+    team.blackHearts = updated.blackHearts;
+    team.lastHeartEvent = updated.event;
+
+    if (team.redHearts >= MAX_HEARTS_PER_TEAM) {
+      const loserTeam = (1 - teamId) as TeamId;
+      this.state.phase = 'MATCH_OVER';
+      this.state.winnerTeamId = teamId;
+      this.state.loserTeamId = loserTeam;
+      this.state.matchEndReason = 'red_hearts_won';
+      this.state.statusMessage = `🏆 MATCH WON! ${team.name} collected all 6 Red Hearts!`;
+    } else if (team.blackHearts >= MAX_HEARTS_PER_TEAM) {
+      const winnerTeam = (1 - teamId) as TeamId;
+      this.state.phase = 'MATCH_OVER';
+      this.state.winnerTeamId = winnerTeam;
+      this.state.loserTeamId = teamId;
+      if (this.state.matchEndReason !== 'red_hearts_won') {
+        this.state.matchEndReason = 'black_hearts_lost';
+      }
+      this.state.statusMessage = `MATCH LOST! ${team.name} reached 6 Black Hearts. ${this.state.teams[winnerTeam].name} Wins!`;
+    }
+  }
+
+  /**
+   * Resolves the round score using the authoritative roundMultiplier (1x Normal, 2x Double, 4x Double to Double).
+   * Only the bidding team gains (+1/+2/+4) or loses (-1/-2/-4) hearts based on whether they fulfilled their bid;
+   * the opposing (defending) team's hearts are never modified. Stops immediately at 6 Red or 6 Black Hearts.
+   */
+  public resolveRound(): void {
+    // Idempotency guard: each completed round must update match progression strictly once
+    if (
+      this.state.phase === 'ROUND_RESOLVE' ||
+      this.state.phase === 'MATCH_OVER' ||
+      this.state.roundResults.some(r => r.roundNumber === this.state.roundNumber)
+    ) {
+      return;
+    }
+
+    const bidderSeat = this.state.highestBidderSeat ?? 0;
     const bidAmount = this.state.currentHighestBid || MIN_BID;
     const trumpSuit = this.state.trump.suit || 'SPADES';
+    const multiplier: BidMultiplier =
+      this.state.roundMultiplier === 4 ? 4 : (this.state.roundMultiplier === 2 ? 2 : 1);
 
     const teamCardPoints: [number, number] = [
       this.state.teams[0].currentRoundPoints,
@@ -473,37 +699,34 @@ export class GameEngine {
       bidAmount,
       trumpSuit,
       teamCardPoints,
-      currentGamePoints
+      currentGamePoints,
+      multiplier,
+      this.state.doubledBySeat,
+      this.state.redoubledBySeat
     );
 
     this.state.roundResults.push(roundResult);
     this.state.teams[0].gamePoints = roundResult.newGamePoints[0];
     this.state.teams[1].gamePoints = roundResult.newGamePoints[1];
 
-    if (roundResult.bidderSuccess) {
-      this.state.teams[roundResult.biddingTeamId].roundsWon++;
-    }
+    const roundWinnerTeam: TeamId = roundResult.winningTeamId ?? (roundResult.bidderSuccess ? roundResult.biddingTeamId : ((1 - roundResult.biddingTeamId) as TeamId));
+    const biddingTeamId: TeamId = roundResult.biddingTeamId;
+    const defendingTeamId: TeamId = (1 - biddingTeamId) as TeamId;
+    this.state.teams[roundWinnerTeam].roundsWon++;
 
     this.state.phase = 'ROUND_RESOLVE';
     this.state.statusMessage = roundResult.summary;
 
-    // Check if any team reached match victory (+6 points)
-    const target = this.state.settings.targetGamePoints;
-    if (this.state.teams[0].gamePoints >= target) {
-      this.state.phase = 'MATCH_OVER';
-      this.state.winnerTeamId = 0;
-      this.state.statusMessage = `🏆 MATCH OVER! Team South & North won the match with ${this.state.teams[0].gamePoints} Game Points!`;
-    } else if (this.state.teams[1].gamePoints >= target) {
-      this.state.phase = 'MATCH_OVER';
-      this.state.winnerTeamId = 1;
-      this.state.statusMessage = `🏆 MATCH OVER! Team East & West won the match with ${this.state.teams[1].gamePoints} Game Points!`;
-    }
+    // Only the bidding team gains or loses hearts (+1/+2/+4 on win, -1/-2/-4 on loss).
+    // Opposing team hearts must remain completely unchanged.
+    this.state.teams[defendingTeamId].lastHeartEvent = undefined;
+    this.recordTeamRoundResult(biddingTeamId, roundResult.bidderSuccess, this.state.roundNumber, multiplier);
 
     this.notify();
   }
 
   /**
-   * Reset match
+   * Reset match (only point where all Red and Black Heart counts are cleared back to 0)
    */
   public resetMatch(): void {
     this.state.roundNumber = 0;
@@ -513,8 +736,16 @@ export class GameEngine {
     this.state.teams[1].currentRoundPoints = 0;
     this.state.teams[0].roundsWon = 0;
     this.state.teams[1].roundsWon = 0;
+    this.state.teams[0].redHearts = 0;
+    this.state.teams[1].redHearts = 0;
+    this.state.teams[0].blackHearts = 0;
+    this.state.teams[1].blackHearts = 0;
+    this.state.teams[0].lastHeartEvent = undefined;
+    this.state.teams[1].lastHeartEvent = undefined;
     this.state.roundResults = [];
     this.state.winnerTeamId = undefined;
+    this.state.loserTeamId = undefined;
+    this.state.matchEndReason = undefined;
     this.startNewRound();
   }
 }

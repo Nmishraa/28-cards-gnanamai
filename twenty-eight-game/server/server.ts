@@ -118,19 +118,29 @@ const ALLOWED_ORIGINS = new Set<string>([
   ...(IS_PRODUCTION
     ? []
     : [
-        'http://localhost',
-        'http://localhost:3001',
-        'http://localhost:3002',
-        'http://localhost:5173',
-        'http://127.0.0.1:3001',
-        'http://127.0.0.1:3002'
-      ])
+      'http://localhost',
+      'http://localhost:3001',
+      'http://localhost:3002',
+      'http://localhost:5173',
+      'http://127.0.0.1:3001',
+      'http://127.0.0.1:3002'
+    ])
 ]);
+
+function isAllowedOrigin(origin: string | undefined): boolean {
+  if (!origin) return true;
+  if (ALLOWED_ORIGINS.has(origin)) return true;
+  // Allow CrazyGames & itch.io HTML5 iframe origins
+  if (/^https:\/\/(?:[a-z0-9-]+\.)*(?:crazygames\.(?:com|dev|io|fr|es|de|nl|jp|co\.[a-z]{2})|crazygamesusercontent\.com|1001juegos\.com|itch\.zone|itch\.io|ssl\.hwcdn\.net)$/i.test(origin)) {
+    return true;
+  }
+  return false;
+}
 
 app.use((req, res, next) => {
   const origin = req.headers.origin;
   if (origin) {
-    if (ALLOWED_ORIGINS.has(origin)) {
+    if (isAllowedOrigin(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -616,11 +626,7 @@ app.post('/api/create-room', createRoomLimiter, (req, res) => {
   const rawDiff = req.body?.difficulty;
   const mode = rawMode === 'SINGLE_PLAYER' ? 'SINGLE_PLAYER' : 'MULTIPLAYER_ROOM';
   const difficulty = (typeof rawDiff === 'string' && VALID_DIFFICULTIES.has(rawDiff) ? rawDiff : 'medium') as 'easy' | 'medium' | 'hard';
-  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  let roomId = '28';
-  for (let i = 0; i < 4; i++) {
-    roomId += chars.charAt(Math.floor(Math.random() * chars.length));
-  }
+  const roomId = roomManager.allocateFreshRoomId('28');
   roomManager.getOrCreateRoom(roomId, mode, difficulty);
   res.json({ roomId });
 });
@@ -681,7 +687,7 @@ const wss = new WebSocketServer({
   maxPayload: 16 * 1024, // 16 KB max per WS frame
   verifyClient: (info, done) => {
     const origin = info.origin || info.req.headers.origin;
-    if (!origin || ALLOWED_ORIGINS.has(origin)) {
+    if (isAllowedOrigin(origin)) {
       return done(true);
     }
     console.warn(`[WS Security] Rejected connection from untrusted origin: ${origin}`);
@@ -757,7 +763,8 @@ function handleClientMessage(ws: WebSocket, msg: any): void {
         isPracticeMode: Boolean(msg.isPracticeMode),
         isTournament: Boolean(msg.isTournament),
         tournamentStage: safeTournamentStage,
-        isPublicMatch: Boolean(msg.isPublicMatch)
+        isPublicMatch: Boolean(msg.isPublicMatch),
+        createRoom: Boolean(msg.createRoom)
       });
       break;
     }
@@ -776,19 +783,22 @@ function handleClientMessage(ws: WebSocket, msg: any): void {
       break;
     }
 
-    case 'JOIN_PUBLIC_MATCH': {
+    case 'JOIN_PUBLIC_MATCH':
+    case 'JOIN_MATCHMAKING': {
       const safeName = sanitizeDisplayName(msg.playerName, 'Player');
       const safeAvatar = sanitizeAvatar(msg.avatar, '🤠');
       const safeSessionId = sanitizePlayerId(msg.sessionId) || undefined;
-      const safeDiff = typeof msg.difficulty === 'string' && VALID_DIFFICULTIES.has(msg.difficulty)
-        ? (msg.difficulty as 'easy' | 'medium' | 'hard')
-        : 'medium';
-      const roomId = roomManager.findOrCreatePublicRoom(safeDiff);
-      roomManager.addClient(ws, roomId, safeName, undefined, safeAvatar, false, {
+      roomManager.joinMatchmakingQueue(ws, {
         sessionId: safeSessionId,
-        difficulty: safeDiff,
-        isPublicMatch: true
+        playerName: safeName,
+        avatar: safeAvatar
       });
+      break;
+    }
+
+    case 'LEAVE_MATCHMAKING':
+    case 'CANCEL_MATCHMAKING': {
+      roomManager.leaveMatchmakingQueue(ws, true);
       break;
     }
 
@@ -823,7 +833,7 @@ function handleClientMessage(ws: WebSocket, msg: any): void {
         : undefined;
       if (!isPass && parsedAmount !== undefined && (Number.isNaN(parsedAmount) || parsedAmount < 16 || parsedAmount > 28)) {
         if (ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ type: 'ERROR', message: 'Minimum opening bid is 16. Bids must be between 16 and 28.' }));
+          ws.send(JSON.stringify({ type: 'ERROR', message: 'Bids must be between 16 and 28 (maximum bid is 28).' }));
         }
         return;
       }
@@ -865,6 +875,37 @@ function handleClientMessage(ws: WebSocket, msg: any): void {
       const engine = roomManager.getRoom(client.roomId);
       if (!engine) return;
       engine.askToRevealTrump(client.seat);
+      break;
+    }
+
+    case 'CALL_DOUBLE': {
+      const client = roomManager.getClient(ws);
+      if (!client) return;
+      const engine = roomManager.getRoom(client.roomId);
+      if (!engine) return;
+      engine.state.players[client.seat].isBot = false;
+      engine.callDouble(client.seat);
+      break;
+    }
+
+    case 'CALL_REDOUBLE':
+    case 'CALL_DOUBLE_TO_DOUBLE': {
+      const client = roomManager.getClient(ws);
+      if (!client) return;
+      const engine = roomManager.getRoom(client.roomId);
+      if (!engine) return;
+      engine.state.players[client.seat].isBot = false;
+      engine.callRedouble(client.seat);
+      break;
+    }
+
+    case 'PASS_DOUBLE_CHALLENGE': {
+      const client = roomManager.getClient(ws);
+      if (!client) return;
+      const engine = roomManager.getRoom(client.roomId);
+      if (!engine) return;
+      engine.state.players[client.seat].isBot = false;
+      engine.respondDoublePass(client.seat);
       break;
     }
 
@@ -949,10 +990,11 @@ function handleClientMessage(ws: WebSocket, msg: any): void {
       const client = roomManager.getClient(ws);
       if (!client) return;
       const { seat, choice } = msg;
-      if (choice !== 'bot' && choice !== 'stop') return;
+      if (choice !== 'continue' && choice !== 'bot' && choice !== 'stop') return;
+      const normalizedChoice = choice === 'stop' ? 'stop' : 'continue';
       const engine = roomManager.getRoom(client.roomId);
       const targetSeat = engine?.state.playerLeftPrompt?.seat ?? (typeof seat === 'number' && seat >= 0 && seat <= 3 ? seat : client.seat);
-      roomManager.handlePlayerLeftDecision(client.roomId, targetSeat as PlayerSeat, choice);
+      roomManager.handlePlayerLeftDecision(client.roomId, targetSeat as PlayerSeat, normalizedChoice);
       break;
     }
   }

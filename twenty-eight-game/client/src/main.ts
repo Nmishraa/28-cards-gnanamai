@@ -3,7 +3,7 @@ import { TableView } from './ui/table-view.js';
 import { ModalManager } from './ui/modals.js';
 import { StartScreen, StartGameOptions, HubAction } from './ui/start-screen.js';
 import { sound } from './audio/sound-effects.js';
-import { getApiBaseUrl, getWsUrl, isNativeApp } from './utils/platform.js';
+import { getApiBaseUrl, getWsUrl, isNativeApp, isCrazyGamesBuild, notifyCgGameplayStart, notifyCgGameplayStop } from './utils/platform.js';
 import { App as CapApp } from '@capacitor/app';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { StatusBar, Style } from '@capacitor/status-bar';
@@ -21,6 +21,8 @@ class TwentyEightClient {
   private isTournament: boolean = false;
   private tournamentStage: 1 | 2 | 3 = 1;
   private isPublicMatch: boolean = false;
+  private isInMatchmakingQueue: boolean = false;
+  private isCreateRoom: boolean = false;
   private isReconnectingSession: boolean = false;
   private isGameStarted: boolean = false;
   private hintsEnabled: boolean = true;
@@ -50,6 +52,9 @@ class TwentyEightClient {
   constructor() {
     const tableMount = document.getElementById('table-mount')!;
     const modalMount = document.getElementById('modal-mount')!;
+    if (isCrazyGamesBuild() && typeof document !== 'undefined' && document.body) {
+      document.body.classList.add('crazygames-mode');
+    }
 
     // Restore persisted identity & preferences
     this.sessionId = this.getOrCreateSessionId();
@@ -85,6 +90,7 @@ class TwentyEightClient {
       onAskTrumpClick: () => this.handleAskTrump(),
       onNextRoundClick: () => this.handleNextRound(),
       onRestartMatchClick: () => this.handleRestartMatch(),
+      onCancelRematch: () => this.handleCancelRematch(),
       onExitClick: () => this.handleExitGame(),
       onProceedTrumpClick: () => this.handleProceedTrump(),
       onNextBidClick: () => this.handleNextBid(),
@@ -117,6 +123,18 @@ class TwentyEightClient {
       onDeclineJoinRequest: (requestId: string) => {
         sound.playClick();
         this.send({ type: 'DECLINE_JOIN', requestId });
+      },
+      onCallDoubleClick: () => {
+        sound.playClick();
+        this.send({ type: 'CALL_DOUBLE' });
+      },
+      onCallRedoubleClick: () => {
+        sound.playClick();
+        this.send({ type: 'CALL_REDOUBLE' });
+      },
+      onDoublePassClick: () => {
+        sound.playClick();
+        this.send({ type: 'PASS_DOUBLE_CHALLENGE' });
       }
     });
     this.tableView.setHintsEnabled(this.hintsEnabled);
@@ -137,7 +155,7 @@ class TwentyEightClient {
     // Seamlessly restore active table on browser refresh if sessionStorage has an active match
     const resumed = this.tryResumeActiveSession(roomParam);
     if (!resumed) {
-      this.showStartScreen();
+      this.showStartScreen(Boolean(roomParam));
     }
   }
 
@@ -222,6 +240,8 @@ class TwentyEightClient {
     this.isTournament = Boolean(options.isTournament);
     this.tournamentStage = options.tournamentStage || 1;
     this.isPublicMatch = Boolean(options.isPublicMatch);
+    this.isInMatchmakingQueue = Boolean(this.isPublicMatch && this.roomId === 'PUBLIC_QUEUE');
+    this.isCreateRoom = Boolean(options.isCreateRoom);
     this.isReconnectingSession = false;
     this.isGameStarted = true;
 
@@ -245,10 +265,24 @@ class TwentyEightClient {
     this.recordedMatchKey = '';
     this.state = null;
 
-    if (!this.isPublicMatch && this.roomId && this.roomId !== 'SOLO_ROOM' && !this.roomId.startsWith('solo')) {
-      window.history.replaceState({}, '', `/?room=${this.roomId}`);
-    } else {
-      window.history.replaceState({}, '', '/');
+    if (!isCrazyGamesBuild()) {
+      if (!this.isPublicMatch && this.roomId && this.roomId !== 'SOLO_ROOM' && !this.roomId.startsWith('solo')) {
+        window.history.replaceState({}, '', `/?room=${this.roomId}`);
+      } else {
+        window.history.replaceState({}, '', '/');
+      }
+    }
+    notifyCgGameplayStart();
+
+    if (this.isInMatchmakingQueue) {
+      this.tableView.renderQuickMatchQueueScreen({
+        count: 1,
+        maxPlayers: 4,
+        players: [{ name: this.playerName || 'Player', avatar: this.playerAvatar || '🤠', joinedAt: Date.now() }],
+        status: 'waiting',
+        message: 'Connecting to Quick Match queue...',
+        onCancel: () => this.handleCancelMatchmaking()
+      });
     }
 
     // Active session is saved once seated (on WELCOME) so unapproved/pending guests never auto-resume on reload
@@ -455,7 +489,7 @@ class TwentyEightClient {
             perfect_28: '💎 Perfect 28',
             hot_streak_3: '⚡ Hot Streak (3)',
             trick_collector: '🎯 Trick Collector',
-            hard_ai_slayer: '🧠 Hard AI Slayer',
+            hard_ai_slayer: '🧠 Hard Match Slayer',
             tournament_champ: '👑 Tournament Cup Champion'
           };
           const titles = data.newlyUnlocked.map((id: string) => labelMap[id] || id).join(', ');
@@ -472,7 +506,8 @@ class TwentyEightClient {
 
     try {
       Promise.resolve(StatusBar.setStyle({ style: Style.Dark })).catch(() => { });
-      Promise.resolve(StatusBar.setOverlaysWebView({ overlay: true })).catch(() => { });
+      Promise.resolve(StatusBar.setOverlaysWebView({ overlay: false })).catch(() => { });
+      Promise.resolve(StatusBar.setBackgroundColor({ color: '#062B1A' })).catch(() => { });
     } catch (_) { }
 
     try {
@@ -554,9 +589,19 @@ class TwentyEightClient {
     } catch (_) { }
   }
 
-  private showStartScreen(): void {
+  private showStartScreen(keepRoomPrefill: boolean = false): void {
+    notifyCgGameplayStop();
     this.isGameStarted = false;
     this.isReconnectingSession = false;
+    this.isCreateRoom = false;
+    this.isPublicMatch = false;
+    this.isInMatchmakingQueue = false;
+    if (!keepRoomPrefill) {
+      this.roomId = 'SOLO_ROOM';
+      if (!isCrazyGamesBuild() && typeof window !== 'undefined' && window.location.search) {
+        window.history.replaceState({}, '', '/');
+      }
+    }
     this.clearActiveSession();
     document.body.classList.remove('game-playing');
     window.scrollTo(0, 0);
@@ -575,7 +620,7 @@ class TwentyEightClient {
     this.lastTrickCount = 0;
     this.lastPhase = '';
     this.wasTrumpRevealed = false;
-    this.startScreen.render(this.roomId);
+    this.startScreen.render(keepRoomPrefill ? this.roomId : 'SOLO_ROOM');
   }
 
   private connectWebSocket(): void {
@@ -584,6 +629,11 @@ class TwentyEightClient {
     if (this.pingInterval) {
       clearInterval(this.pingInterval);
       this.pingInterval = null;
+    }
+    if (this.ws) {
+      this.ws.onclose = null;
+      this.ws.close();
+      this.ws = null;
     }
 
     console.log('[28 Game] Connecting to', wsUrl);
@@ -614,6 +664,7 @@ class TwentyEightClient {
           seat: isSolo ? 0 : undefined,
           avatar: this.playerAvatar,
           startFresh: isSolo && !this.isReconnectingSession,
+          createRoom: !isSolo && this.isCreateRoom && !this.isReconnectingSession,
           sessionId: this.sessionId,
           difficulty: this.difficulty,
           isPracticeMode: this.isPracticeMode,
@@ -660,10 +711,12 @@ class TwentyEightClient {
     switch (msg.type) {
       case 'WELCOME': {
         this.mySeat = msg.seat;
+        this.isCreateRoom = false;
+        this.isInMatchmakingQueue = false;
         if (msg.roomId) {
           this.roomId = msg.roomId;
           this.saveActiveSession();
-          if (!this.isSolo) {
+          if (!this.isSolo && !isCrazyGamesBuild()) {
             window.history.replaceState({}, '', `/?room=${this.roomId}`);
           }
         }
@@ -671,6 +724,25 @@ class TwentyEightClient {
         sound.playCardDeal();
         this.renderState();
         this.checkModalTriggers();
+        break;
+      }
+
+      case 'MATCHMAKING_STATUS': {
+        const status = msg.status as 'waiting' | 'matched' | 'cancelled';
+        if (status === 'cancelled') {
+          this.isInMatchmakingQueue = false;
+          this.showStartScreen();
+          break;
+        }
+        this.isInMatchmakingQueue = status === 'waiting';
+        this.tableView.renderQuickMatchQueueScreen({
+          count: typeof msg.count === 'number' ? msg.count : 1,
+          maxPlayers: typeof msg.maxPlayers === 'number' ? msg.maxPlayers : 4,
+          players: Array.isArray(msg.players) ? msg.players : [],
+          status: status === 'matched' ? 'matched' : 'waiting',
+          message: msg.message,
+          onCancel: () => this.handleCancelMatchmaking()
+        });
         break;
       }
 
@@ -706,7 +778,11 @@ class TwentyEightClient {
 
       case 'ERROR': {
         const errMsg = msg.message || 'Action could not be completed.';
-        if (this.state?.phase === 'LOBBY') {
+        if (this.isInMatchmakingQueue) {
+          this.isInMatchmakingQueue = false;
+          this.tableView.showPlayerTakeoverToast(errMsg);
+          this.showStartScreen();
+        } else if (this.state?.phase === 'LOBBY') {
           this.tableView.setLobbyAlert(errMsg);
         } else {
           this.tableView.showPlayerTakeoverToast(errMsg);
@@ -848,7 +924,9 @@ class TwentyEightClient {
       if (newState.statusNotification && newState.statusNotification.timestamp !== this.lastNotificationTimestamp) {
         this.lastNotificationTimestamp = newState.statusNotification.timestamp;
         sound.playClick();
-        this.tableView.showPlayerTakeoverToast(newState.statusNotification.message);
+        const reason = newState.statusNotification.reason;
+        const customIcon = reason === 'double' ? '⚡' : (reason === 'redouble' ? '🔥' : undefined);
+        this.tableView.showPlayerTakeoverToast(newState.statusNotification.message, true, customIcon);
       } else if (!this.isSolo) {
         for (let i = 0; i < 4; i++) {
           const oldP = this.state.players[i];
@@ -856,7 +934,7 @@ class TwentyEightClient {
           if (oldP && newP && !oldP.isBot && newP.isBot) {
             const role = i === ((this.mySeat + 2) % 4) ? 'Partner' : (i === 1 ? 'East Opponent' : (i === 3 ? 'West Opponent' : 'Host'));
             const reason = newP.isConnected === false ? 'has quit' : 'is not playing (timed out)';
-            const msg = `${newP.name} (${role}) ${reason}. Bot is taking over...`;
+            const msg = `${newP.name} (${role}) ${reason}. Auto-play is taking over...`;
             this.tableView.showPlayerTakeoverToast(msg);
           }
         }
@@ -913,6 +991,9 @@ class TwentyEightClient {
   private renderState(): void {
     if (!this.state) return;
     this.tableView.render(this.state, this.mySeat);
+    if (document.querySelector('.modal-scoreboard')) {
+      this.modalManager.showScoreboardModal(this.state);
+    }
   }
 
   private checkModalTriggers(): void {
@@ -921,6 +1002,14 @@ class TwentyEightClient {
     // Reset biddingConcludedRound during BIDDING phase so conclusion modal triggers once per round
     if (this.state.phase === 'BIDDING') {
       this.biddingConcludedRound = -1;
+    }
+
+    // Ensure no stale bidding modal obscures the Double / Double of Double challenge UI
+    if (this.state.phase === 'DOUBLE_CHALLENGE') {
+      if (document.querySelector('.modal-bidding')) {
+        this.modalManager.close();
+      }
+      return;
     }
 
     // 1. Trigger Bidding Modal if it's my turn to bid and bidding has commenced
@@ -1077,6 +1166,12 @@ class TwentyEightClient {
   private initDepartureListeners(): void {
     if (typeof window === 'undefined') return;
     const notifyTransientDeparture = () => {
+      if (this.isInMatchmakingQueue) {
+        try {
+          this.send({ type: 'LEAVE_MATCHMAKING' });
+        } catch { /* ignore */ }
+        return;
+      }
       if (!this.isGameStarted || this.isSolo || !this.roomId || !this.sessionId) return;
       // Notify server immediately so waiting-room presence updates without waiting for TCP timeout
       // (explicit: false preserves the 20-second reconnect grace period for page refreshes / momentary drops)
@@ -1109,6 +1204,21 @@ class TwentyEightClient {
       this.roomId = 'SOLO_ROOM';
       this.showStartScreen();
     });
+  }
+
+  private handleCancelRematch(): void {
+    sound.playClick();
+    this.send({ type: 'LEAVE_ROOM', explicit: true });
+    window.history.replaceState({}, '', '/');
+    this.roomId = 'SOLO_ROOM';
+    this.showStartScreen();
+  }
+
+  private handleCancelMatchmaking(): void {
+    sound.playClick();
+    this.isInMatchmakingQueue = false;
+    this.send({ type: 'LEAVE_MATCHMAKING' });
+    this.showStartScreen();
   }
 
   private initHeaderButtons(): void {
@@ -1182,19 +1292,40 @@ class TwentyEightClient {
         sound.playClick();
         this.modalManager.showMultiplayerModal(
           () => {
+            if (!this.isSolo && this.ws?.readyState === WebSocket.OPEN) {
+              this.send({ type: 'LEAVE_ROOM', explicit: true });
+            }
+            const fallbackRoomId = `RM${Math.floor(1000 + Math.random() * 9000)}`;
             fetch(`${getApiBaseUrl()}/api/create-room`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ difficulty: this.difficulty }) })
-              .then(r => r.json())
+              .then(r => {
+                if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                return r.json();
+              })
               .then(data => {
                 this.launchGame({
                   playerName: this.playerName || 'Player',
                   avatar: this.playerAvatar || '🤠',
                   mode: 'MULTIPLAYER',
-                  roomId: data.roomId,
-                  difficulty: this.difficulty
+                  roomId: data?.roomId || fallbackRoomId,
+                  difficulty: this.difficulty,
+                  isCreateRoom: true
+                });
+              })
+              .catch(() => {
+                this.launchGame({
+                  playerName: this.playerName || 'Player',
+                  avatar: this.playerAvatar || '🤠',
+                  mode: 'MULTIPLAYER',
+                  roomId: fallbackRoomId,
+                  difficulty: this.difficulty,
+                  isCreateRoom: true
                 });
               });
           },
           (code) => {
+            if (!this.isSolo && this.ws?.readyState === WebSocket.OPEN) {
+              this.send({ type: 'LEAVE_ROOM', explicit: true });
+            }
             this.launchGame({
               playerName: this.playerName || 'Player',
               avatar: this.playerAvatar || '🤠',

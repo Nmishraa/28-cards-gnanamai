@@ -1,8 +1,9 @@
 import { GameState, PlayerSeat, Suit, Card, PlayerStatsRecord } from '../../../shared/types.js';
 import { SUITS, SUIT_SYMBOLS, SUIT_COLORS, MIN_BID, MAX_BID, getTeamForSeat, SEAT_NAMES } from '../../../shared/constants.js';
 import { renderCardHTML } from './cards-renderer.js';
-import { canAskToRevealTrump } from '../../../shared/rules.js';
-import { getPublicOrigin } from '../utils/platform.js';
+import { canAskToRevealTrump, getNormalizedHeartCounts } from '../../../shared/rules.js';
+import { renderTeamProgressionSlotsHTML } from './progression-renderer.js';
+import { getPublicOrigin, assetUrl } from '../utils/platform.js';
 import { escapeHtml } from '../utils/sanitize.js';
 
 export class ModalManager {
@@ -19,10 +20,16 @@ export class ModalManager {
     onPass: () => void,
     mySeat?: PlayerSeat
   ): void {
-    const minPossible = state.currentHighestBid === 0 ? MIN_BID : state.currentHighestBid + 1;
+    // Ensure any previous modal timer is cleared cleanly before opening bidding modal
+    this.close();
+
+    const minPossible = Math.min(MAX_BID, state.currentHighestBid === 0 ? MIN_BID : state.currentHighestBid + 1);
+    const isMaxBidReached = state.currentHighestBid >= MAX_BID;
     let selectedBid = minPossible;
 
-    const quickBids = [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28].filter(b => b >= minPossible && b <= MAX_BID);
+    const quickBids = isMaxBidReached
+      ? []
+      : [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28].filter(b => b >= minPossible && b <= MAX_BID);
 
     const seatToUse = mySeat !== undefined ? mySeat : (state.biddingTurnSeat ?? 0);
     const handCards = state.players[seatToUse]?.hand || [];
@@ -76,7 +83,7 @@ export class ModalManager {
             </div>
 
             <div class="bid-helper-text">
-              <strong>Card Points:</strong> J=3 • 9=2 • A=1 • 10=1 (28 pts total). <strong>Stakes:</strong> 16–19 (±1), 20–27 (±2), 28 (±3).
+              <strong>Card Points:</strong> J=3 • 9=2 • A=1 • 10=1 (28 pts). <strong>After Bidding:</strong> Defending team can declare <strong>Double (2× / 2 ❤️)</strong> → Bidding team can reply <strong>Double of Double (4× / 4 ❤️)</strong>.
             </div>
 
             <!-- Bids History -->
@@ -106,9 +113,12 @@ export class ModalManager {
 
     const updateDisplay = () => {
       if (lbl) lbl.textContent = selectedBid.toString();
-      if (btnPlace) btnPlace.textContent = `Place Bid (${selectedBid})`;
-      if (btnMinus) btnMinus.disabled = selectedBid <= minPossible;
-      if (btnPlus) btnPlus.disabled = selectedBid >= MAX_BID;
+      if (btnPlace) {
+        btnPlace.disabled = isMaxBidReached || selectedBid > MAX_BID;
+        btnPlace.textContent = isMaxBidReached ? `Max Bid (${MAX_BID})` : `Place Bid (${selectedBid})`;
+      }
+      if (btnMinus) btnMinus.disabled = isMaxBidReached || selectedBid <= minPossible;
+      if (btnPlus) btnPlus.disabled = isMaxBidReached || selectedBid >= MAX_BID;
 
       if (quickPillContainer) {
         quickPillContainer.querySelectorAll('.btn-quick-bid').forEach(pill => {
@@ -149,7 +159,7 @@ export class ModalManager {
       }
     });
 
-    // 30-Second Rule for human player
+    // 30-Second Rule for human player (tracked via activeTimer so close() always cancels it cleanly)
     let secondsRemaining = 30;
     const timerInterval = setInterval(() => {
       secondsRemaining--;
@@ -162,16 +172,22 @@ export class ModalManager {
       }
       if (secondsRemaining <= 0) {
         clearInterval(timerInterval);
+        this.activeTimer = null;
         this.close();
         onPass();
       }
     }, 1000);
+    this.activeTimer = timerInterval;
 
     const cleanupTimer = () => {
       clearInterval(timerInterval);
+      if (this.activeTimer === timerInterval) {
+        this.activeTimer = null;
+      }
     };
 
     btnPlace?.addEventListener('click', () => {
+      if (isMaxBidReached || selectedBid < MIN_BID || selectedBid > MAX_BID) return;
       cleanupTimer();
       this.close();
       onBid(selectedBid);
@@ -496,12 +512,18 @@ export class ModalManager {
             <div class="match-overview-cards">
               <div class="match-team-card gold">
                 <h4>🛡️ Team South & North</h4>
-                <div class="match-score-big">${state.teams[0].gamePoints >= 0 ? '+' : ''}${state.teams[0].gamePoints}</div>
+                <div class="match-score-big">${getNormalizedHeartCounts(state.teams[0]).blackHearts > 0 ? `${getNormalizedHeartCounts(state.teams[0]).blackHearts}/6 🖤` : `${getNormalizedHeartCounts(state.teams[0]).redHearts}/6 ❤️`}</div>
+                <div style="margin: 8px 0; display: flex; justify-content: center;">
+                  ${renderTeamProgressionSlotsHTML(state.teams[0], { variant: 'modal', roundNumber: state.roundNumber, animateRound: false })}
+                </div>
                 <div class="match-sub-label">Current Round: ${state.teams[0].currentRoundPoints} pts</div>
               </div>
               <div class="match-team-card red">
                 <h4>⚔️ Team East & West</h4>
-                <div class="match-score-big">${state.teams[1].gamePoints >= 0 ? '+' : ''}${state.teams[1].gamePoints}</div>
+                <div class="match-score-big">${getNormalizedHeartCounts(state.teams[1]).blackHearts > 0 ? `${getNormalizedHeartCounts(state.teams[1]).blackHearts}/6 🖤` : `${getNormalizedHeartCounts(state.teams[1]).redHearts}/6 ❤️`}</div>
+                <div style="margin: 8px 0; display: flex; justify-content: center;">
+                  ${renderTeamProgressionSlotsHTML(state.teams[1], { variant: 'modal', roundNumber: state.roundNumber, animateRound: false })}
+                </div>
                 <div class="match-sub-label">Current Round: ${state.teams[1].currentRoundPoints} pts</div>
               </div>
             </div>
@@ -520,17 +542,22 @@ export class ModalManager {
                 </thead>
                 <tbody>
                   ${state.roundResults.length === 0 ? '<tr><td colspan="5" style="text-align: center; color: #94a3b8;">No completed rounds yet.</td></tr>' : ''}
-                  ${state.roundResults.map(r => `
-                    <tr>
-                      <td>#${r.roundNumber}</td>
-                      <td>${escapeHtml(state.players[r.bidderSeat].name)}</td>
-                      <td>${r.bidAmount} pts</td>
-                      <td>${SUIT_SYMBOLS[r.trumpSuit]} ${r.trumpSuit}</td>
-                      <td style="color: ${r.bidderSuccess ? '#10b981' : '#ef4444'}; font-weight: 700;">
-                        ${r.bidderSuccess ? 'WON' : 'FAILED'}
-                      </td>
-                    </tr>
-                  `).join('')}
+                  ${state.roundResults.map(r => {
+                    const mult = r.multiplier === 4 ? 4 : (r.multiplier === 2 ? 2 : 1);
+                    const multTag = mult > 1 ? ` (${mult}×)` : '';
+                    const bidderTeam = state.players[r.bidderSeat]?.team === 0 ? 'S+N' : 'E+W';
+                    return `
+                      <tr>
+                        <td>#${r.roundNumber}</td>
+                        <td>${escapeHtml(state.players[r.bidderSeat].name)} (${bidderTeam})</td>
+                        <td>${r.bidAmount} pts${multTag}</td>
+                        <td>${SUIT_SYMBOLS[r.trumpSuit]} ${r.trumpSuit}</td>
+                        <td style="color: ${r.bidderSuccess ? '#10b981' : '#ef4444'}; font-weight: 700;">
+                          ${r.bidderSuccess ? `WON (+${mult} ❤️)` : `FAILED (-${mult} ❤️)`}
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
                 </tbody>
               </table>
             </div>
@@ -548,7 +575,7 @@ export class ModalManager {
         <div class="modal-card modal-rules">
           <div class="modal-header">
             <div style="display: flex; align-items: center; gap: 10px;">
-              <img src="/logo.png" alt="28 Cards-Gnanamai Logo" style="width: 32px; height: 32px; border-radius: 6px; object-fit: cover;" />
+              <img src="${assetUrl('logo.png')}" alt="28 Cards-Gnanamai Logo" style="width: 32px; height: 32px; border-radius: 6px; object-fit: cover;" />
               <h3 style="margin: 0;">28 Cards-Gnanamai Rules &amp; Guide</h3>
             </div>
             <button class="modal-close-btn" id="btn-close-modal">✕</button>
@@ -620,7 +647,7 @@ export class ModalManager {
         <div class="modal-card modal-multiplayer">
           <div class="modal-header">
             <div style="display: flex; align-items: center; gap: 10px;">
-              <img src="/logo.png" alt="28 Cards-Gnanamai Logo" style="width: 32px; height: 32px; border-radius: 6px; object-fit: cover;" />
+              <img src="${assetUrl('logo.png')}" alt="28 Cards-Gnanamai Logo" style="width: 32px; height: 32px; border-radius: 6px; object-fit: cover;" />
               <h3 style="margin: 0;">Online Multiplayer &amp; Private Tables</h3>
             </div>
             <button class="modal-close-btn" id="btn-close-modal">✕</button>
@@ -838,11 +865,11 @@ export class ModalManager {
               <strong>${options.playerName}</strong> (${options.role}) has left the game.
             </p>
             <p style="color: #cbd5e1; font-size: 0.92rem; line-height: 1.4; margin-bottom: 24px;">
-              Would you like to continue playing with a <strong>Bot replacement</strong> or <strong>stop the game</strong>?
+              Would you like to continue playing with an <strong>automated replacement</strong> or <strong>stop the game</strong>?
             </p>
             <div style="display: flex; gap: 12px; justify-content: center; flex-wrap: wrap;">
               <button class="btn btn-primary" id="btn-player-left-continue" type="button" style="background: linear-gradient(135deg, #22c55e 0%, #16a34a 100%); color: white; padding: 11px 22px; border-radius: 9999px; font-weight: 700; border: none; box-shadow: 0 4px 14px rgba(34, 197, 94, 0.45); cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
-                <span>🤖 Continue with Bot</span>
+                <span>⚡ Continue Match</span>
               </button>
               <button class="btn btn-danger" id="btn-player-left-stop" type="button" style="background: linear-gradient(135deg, #ef4444 0%, #dc2626 100%); color: white; padding: 11px 22px; border-radius: 9999px; font-weight: 700; border: none; box-shadow: 0 4px 14px rgba(239, 68, 68, 0.45); cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
                 <span>🛑 Stop Game</span>
@@ -884,10 +911,13 @@ export class ModalManager {
     const isLeaderUs = highestBidder && (highestBidder.seat === 0 || highestBidder.seat === 2);
     const isMe = highestBidder && highestBidder.seat === mySeat;
     const leaderDisplayName = highestBidder
-      ? (isMe ? 'You' : (highestBidder.seat === ((mySeat + 2) % 4) ? 'Partner' : highestBidder.name))
+      ? (isMe ? 'You' : highestBidder.name)
       : 'None';
 
-    const stakePoints = state.currentHighestBid >= 28 ? 3 : (state.currentHighestBid >= 20 ? 2 : 1);
+    const heartStakes = state.roundMultiplier === 4 ? 4 : (state.roundMultiplier === 2 ? 2 : 1);
+    const stakeLabel = heartStakes === 4
+      ? '4 ❤️ Red Hearts (Double of Double 4×)'
+      : (heartStakes === 2 ? '2 ❤️ Red Hearts (Double 2×)' : '1 ❤️ Red Heart (Normal 1×)');
 
     this.mountEl.innerHTML = `
       <div class="modal-backdrop modal-bidding-concluded-backdrop" role="dialog" aria-modal="true" aria-label="Bidding Concluded">
@@ -915,11 +945,11 @@ export class ModalManager {
                   Winning Bid: ${state.currentHighestBid} pts
                 </div>
                 <div style="font-size: 0.82rem; color: #cbd5e1; margin-top: 3px;">
-                  ${isLeaderUs ? '🛡️ Team Us (S+N)' : '⚔️ Opponent Team (E+W)'} needs <strong>${state.currentHighestBid} of 28 pts</strong> (${stakePoints} match pt${stakePoints > 1 ? 's' : ''} at stake)
+                  ${isLeaderUs ? '🛡️ Team Us (S+N)' : '⚔️ Opponent Team (E+W)'} needs <strong>${state.currentHighestBid} of 28 pts</strong> • <strong>${stakeLabel}</strong>
                 </div>
               </div>
               <div class="review-bid-badge" style="font-size: 1rem; font-weight: 900; background: #fbbf24; color: #0f172a; padding: 6px 12px; border-radius: 8px; white-space: nowrap;">
-                ${state.currentHighestBid} pts
+                ${heartStakes}× (${state.currentHighestBid})
               </div>
             </div>
 
@@ -943,7 +973,7 @@ export class ModalManager {
                     const isUs = b.playerIndex === 0 || b.playerIndex === 2;
                     const isPMe = b.playerIndex === mySeat;
                     const isWinner = highestBidder && b.playerIndex === highestBidder.seat && b.amount === state.currentHighestBid && !b.isPass;
-                    const pName = isPMe ? 'You' : (b.playerIndex === ((mySeat + 2) % 4) ? 'Partner' : p.name);
+                    const pName = isPMe ? 'You' : p.name;
 
                     return `
                       <div class="recap-log-row" style="display: flex; align-items: center; justify-content: space-between; padding: 9px 12px; border-radius: 10px; background: ${isWinner ? (isUs ? 'rgba(251, 191, 36, 0.18)' : 'rgba(239, 68, 68, 0.18)') : 'rgba(255, 255, 255, 0.05)'}; border: 1px solid ${isWinner ? (isUs ? 'rgba(251, 191, 36, 0.45)' : 'rgba(239, 68, 68, 0.45)') : 'rgba(255, 255, 255, 0.08)'};">
@@ -1256,7 +1286,7 @@ export class ModalManager {
           <div class="modal-card" style="max-width: 480px; max-height: 90dvh; display: flex; flex-direction: column;">
             <div class="modal-header" style="flex-shrink: 0;">
               <h3>⚙️ Table Settings</h3>
-              <button class="btn-close-modal" id="btn-close-modal" type="button" aria-label="Close">✕</button>
+              <button class="modal-close-btn" id="btn-close-modal" type="button" aria-label="Close">✕</button>
             </div>
             <div class="modal-body" style="overflow-y: auto; flex: 1 1 auto; min-height: 0; padding-bottom: 12px;">
               <div class="settings-grid-group">
@@ -1310,7 +1340,7 @@ export class ModalManager {
               </div>
             </div>
             <div class="modal-footer" style="flex-shrink: 0;">
-              <button class="btn btn-primary" id="btn-action-close" type="button">Done</button>
+              <button class="btn btn-primary" id="btn-action-close" type="button">Close</button>
             </div>
           </div>
         </div>
@@ -1374,7 +1404,7 @@ export class ModalManager {
       { id: 'perfect_28', icon: '💎', title: 'Perfect 28', desc: 'Win a maximum 28-point bid' },
       { id: 'hot_streak_3', icon: '⚡', title: 'Hot Streak (3)', desc: 'Win 3 matches in a row' },
       { id: 'trick_collector', icon: '🎯', title: 'Trick Collector', desc: 'Capture 25 tricks' },
-      { id: 'hard_ai_slayer', icon: '🧠', title: 'Hard AI Slayer', desc: 'Defeat Hard AI in a match' },
+      { id: 'hard_ai_slayer', icon: '🧠', title: 'Hard Match Slayer', desc: 'Defeat a Hard difficulty match' },
       { id: 'tournament_champ', icon: '👑', title: 'Cup Champion', desc: 'Win the 3-match Tournament Cup' },
     ];
 
@@ -1383,7 +1413,10 @@ export class ModalManager {
         <div class="modal-card" style="max-width: 540px;">
           <div class="modal-header">
             <h3>${escapeHtml(profile.avatar)} ${escapeHtml(profile.name)}</h3>
-            <span class="modal-badge gold">${rankTitle}</span>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span class="modal-badge gold">${rankTitle}</span>
+              <button class="modal-close-btn" id="btn-close-modal" type="button" aria-label="Close">✕</button>
+            </div>
           </div>
           <div class="modal-body" style="max-height: 70vh; overflow-y: auto;">
             <div class="profile-stats-grid">
@@ -1428,6 +1461,7 @@ export class ModalManager {
     `;
 
     const dismiss = () => this.close();
+    this.mountEl.querySelector('#btn-close-modal')?.addEventListener('click', dismiss);
     this.mountEl.querySelector('#btn-action-close')?.addEventListener('click', dismiss);
     this.mountEl.querySelector('#btn-profile-invite')?.addEventListener('click', () => {
       this.close();
@@ -1457,7 +1491,10 @@ export class ModalManager {
           <div class="modal-card" style="max-width: 480px;">
             <div class="modal-header">
               <h3>🎁 Daily Rewards</h3>
-              <span class="modal-badge gold">Day ${nextDay} / 7</span>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span class="modal-badge gold">Day ${nextDay} / 7</span>
+                <button class="modal-close-btn" id="btn-close-modal" type="button" aria-label="Close">✕</button>
+              </div>
             </div>
             <div class="modal-body">
               <div class="daily-days-grid">
@@ -1485,6 +1522,7 @@ export class ModalManager {
       `;
 
       const dismiss = () => this.close();
+      this.mountEl.querySelector('#btn-close-modal')?.addEventListener('click', dismiss);
       this.mountEl.querySelector('#btn-action-close')?.addEventListener('click', dismiss);
       const backdrop = this.mountEl.querySelector('.modal-backdrop');
       backdrop?.addEventListener('click', (e) => { if (e.target === backdrop) dismiss(); });
@@ -1512,7 +1550,10 @@ export class ModalManager {
         <div class="modal-card" style="max-width: 520px;">
           <div class="modal-header">
             <h3>🏆 Global Leaderboard</h3>
-            <span class="modal-badge gold">Top 28 Players</span>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span class="modal-badge gold">Top 28 Players</span>
+              <button class="modal-close-btn" id="btn-close-modal" type="button" aria-label="Close">✕</button>
+            </div>
           </div>
           <div class="modal-body" style="max-height: 68vh; overflow-y: auto;">
             <table class="leaderboard-table">
@@ -1544,6 +1585,7 @@ export class ModalManager {
     `;
 
     const dismiss = () => this.close();
+    this.mountEl.querySelector('#btn-close-modal')?.addEventListener('click', dismiss);
     this.mountEl.querySelector('#btn-action-close')?.addEventListener('click', dismiss);
     const backdrop = this.mountEl.querySelector('.modal-backdrop');
     backdrop?.addEventListener('click', (e) => { if (e.target === backdrop) dismiss(); });
@@ -1614,7 +1656,7 @@ export class ModalManager {
             <li><strong>Fail Your Bid:</strong> Bidding team loses those stakes and defenders gain them!</li>
             <li><strong>First team to +6 Game Points wins the match!</strong></li>
           </ul>
-          <p style="margin-top:10px; font-size:0.85rem; color:#6ee7b7;">Tip: Try <strong>Practice Mode</strong> with live AI Hints turned ON for your first game!</p>
+          <p style="margin-top:10px; font-size:0.85rem; color:#6ee7b7;">Tip: Try <strong>Practice Mode</strong> with live Smart Hints turned ON for your first game!</p>
         `
       }
     ];
@@ -1626,12 +1668,16 @@ export class ModalManager {
           <div class="modal-card" style="max-width: 500px;">
             <div class="modal-header">
               <h3>🎓 ${s.title}</h3>
-              <span class="modal-badge gold">Step ${step + 1} / ${steps.length}</span>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span class="modal-badge gold">Step ${step + 1} / ${steps.length}</span>
+                <button class="modal-close-btn" id="btn-close-modal" type="button" aria-label="Close">✕</button>
+              </div>
             </div>
             <div class="modal-body">${s.body}</div>
             <div class="modal-footer" style="flex-wrap: wrap; gap: 8px;">
+              <button class="btn btn-secondary" id="btn-action-close" type="button">Close</button>
               ${step > 0 ? '<button class="btn btn-secondary" id="btn-tut-prev" type="button">← Back</button>' : ''}
-              ${onStartPractice ? '<button class="btn btn-primary" id="btn-tut-lets-start" type="button" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: #0f172a; font-weight: 900;">⚡ I Know, Let’s Start!</button>' : '<button class="btn btn-primary" id="btn-action-close" type="button">⚡ I Know, Let’s Start!</button>'}
+              ${onStartPractice ? '<button class="btn btn-primary" id="btn-tut-lets-start" type="button" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: #0f172a; font-weight: 900;">⚡ I Know, Let’s Start!</button>' : ''}
               ${step < steps.length - 1
                 ? '<button class="btn btn-secondary" id="btn-tut-next" type="button">Next →</button>'
                 : ''
@@ -1642,6 +1688,7 @@ export class ModalManager {
       `;
 
       const dismiss = () => this.close();
+      this.mountEl.querySelector('#btn-close-modal')?.addEventListener('click', dismiss);
       this.mountEl.querySelector('#btn-action-close')?.addEventListener('click', dismiss);
       const backdrop = this.mountEl.querySelector('.modal-backdrop');
       backdrop?.addEventListener('click', (e) => { if (e.target === backdrop) dismiss(); });
